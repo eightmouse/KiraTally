@@ -55,6 +55,29 @@ class ShiftTests(unittest.TestCase):
         self.assertGreater(shifted_similarity(ref, box_image(2)), 0.9)
         self.assertGreater(shifted_similarity(ref, box_image(-3)), 0.9)
 
+    def test_changed_details_cost_little(self):
+        # Same HP box, but the HP numbers / gender symbol differ (another reset).
+        ref = box_image(0)
+        other = bytearray(ref)
+        for y in range(16, 20):
+            for x in range(18, 27):
+                other[(y * SAMPLE_W + x) * 3:(y * SAMPLE_W + x) * 3 + 3] = bytes((40, 40, 40))
+        averaged, cells = similarity(ref, bytes(other)), shifted_similarity(ref, bytes(other))
+        self.assertGreater(cells, 0.95)
+        self.assertLess(1 - cells, (1 - averaged) / 2, "changed digits cost far less than with averaging")
+
+    def test_changed_details_and_bounce(self):
+        ref = box_image(0)
+        moved = bytearray(box_image(2))
+        for y in range(18, 22):
+            for x in range(18, 27):
+                moved[(y * SAMPLE_W + x) * 3:(y * SAMPLE_W + x) * 3 + 3] = bytes((40, 40, 40))
+        self.assertLess(similarity(ref, bytes(moved)), 0.8)
+        self.assertGreater(shifted_similarity(ref, bytes(moved)), 0.9)
+
+    def test_black_fade_does_not_match(self):
+        self.assertLess(shifted_similarity(box_image(0), bytes(SAMPLE_BYTES)), 0.5)
+
     def test_something_else_does_not_match(self):
         self.assertLess(shifted_similarity(box_image(0), bytes([120]) * SAMPLE_BYTES), 0.5)
         self.assertEqual(shifted_similarity(b"", b""), 0.0)

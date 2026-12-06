@@ -79,22 +79,40 @@ def _region_diff(a: bytes, b: bytes, w: int, h: int, ch: int, dx: int, dy: int) 
     return total / count if count else 255.0
 
 
+CELL_TOLERANCE = 32  # a cell "matches" if its colour is within this (0-255, mean of R, G, B)
+
+
+def _cells_matching(a: bytes, b: bytes, w: int, h: int, dx: int, dy: int) -> float:
+    """Share of cells of a that match b moved by (dx, dy), over the overlap."""
+    x0, x1 = max(0, -dx), min(w, w - dx)
+    good = total = 0
+    for y in range(max(0, -dy), min(h, h - dy)):
+        ra = a[(y * w + x0) * 3:(y * w + x1) * 3]
+        rb = b[((y + dy) * w + x0 + dx) * 3:((y + dy) * w + x1 + dx) * 3]
+        d = list(map(abs, map(sub, ra, rb)))
+        for i in range(0, len(d), 3):
+            good += d[i] + d[i + 1] + d[i + 2] <= 3 * CELL_TOLERANCE
+        total += len(d) // 3
+    return good / total if total else 0.0
+
+
 def shifted_similarity(ref: bytes, live: bytes, w: int = SAMPLE_W, h: int = SAMPLE_H,
                        max_dx: int = SHIFT_X, max_dy: int = SHIFT_Y) -> float:
-    """Like similarity(), but the live area may be moved by a few cells.
-    The best offset is found on brightness only (fast), then scored in colour."""
+    """How much of the picked area is on screen: the share of its cells that
+    match, with the live area allowed to move a few cells (a bouncing HP box).
+    Counting cells instead of averaging the difference means a few changed
+    details (HP numbers, a gender symbol that differs between resets) only
+    cost a few percent, while a different screen still scores low."""
     if not ref or len(ref) != len(live) or len(ref) != w * h * 3:
         return 0.0
-    plain = similarity(ref, live)
-    if plain >= 0.97:
-        return plain
+    if similarity(ref, live) >= 0.97:
+        return _cells_matching(ref, live, w, h, 0, 0)
     ga, gb = _gray(ref), _gray(live)
     best = min(
         ((dx, dy) for dx in range(-max_dx, max_dx + 1) for dy in range(-max_dy, max_dy + 1)),
         key=lambda o: _region_diff(ga, gb, w, h, 1, *o),
     )
-    diff = _region_diff(ref, live, w, h, 3, *best)
-    return max(0.0, 1.0 - diff / FULL_DIFFERENCE)
+    return _cells_matching(ref, live, w, h, *best)
 
 
 def _b64(data: bytes) -> str:
