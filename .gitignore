@@ -1,5 +1,7 @@
 __pycache__/
 *.pyc
+*.spec
 kira_data.json
 build/
 dist/
+releases/

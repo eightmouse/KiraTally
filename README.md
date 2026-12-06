@@ -1,51 +1,48 @@
 ﻿![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
+![Python](https://img.shields.io/badge/python-3.10+-blue.svg)
+![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 [![Support me on Ko-fi](https://img.shields.io/badge/Support%20Me-Ko--fi-F16061?logo=ko-fi&logoColor=white)](https://ko-fi.com/eightmouse)
 
 # KiraTally
-A Global, Hotkey-Driven Shiny Counter for Pokémon (3rd Gen). 
-KiraTally is a lightweight, background-running counter designed to track shiny hunting resets across any platform, be it Emulator (PC) or Console. 
-It eliminates the "false positives" of visual-based counters.
 
-<img width="422" height="592" alt="Screenshot 2026-03-05 200722" src="https://github.com/user-attachments/assets/c4cfb37b-47d6-4ffb-a732-b29d01b739fa" />
+A hotkey-driven shiny counter for Pokémon hunts. Press your hotkey (keyboard or controller) and the count goes up, even while your game or emulator has focus. It works with any emulator or a console beside you.
 
-## Project structure
+> [!NOTE]
+> **2.0.0** is the current version: a new wide window, press-to-set hotkeys, controller triggers and undo for resets. Updating from 1.x? Your count carries over. See [What's New](#whats-new).
 
-- `main.py`: root launcher entrypoint.
-- `src/kiratally_app.py`: app implementation.
-- `assets/logo.png`: window/app logo source.
-- `assets/logo.ico`: exe icon source.
-- `assets/gen3/*_shiny.png`: bundled shiny sprites.
-- `assets/gen3/gen3_names.json`: bundled autocomplete names.
+## Download
+Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/releases) and run it. Windows 10/11 (it uses the Edge WebView2 runtime built into Windows).
 
-## Current behavior
+## How to use
+1. **Hunting:** type a name or Dex number and press Enter.
+2. **Hotkey:** click *Set hotkey* and press a key, a combo (`Ctrl + R`) or controller buttons (`LB + RB`). Esc cancels.
+3. Hunt. Each press adds one. **−** takes one off, **↺** resets to 0 (with *Undo*).
 
-- Fixed-size window UI.
-- Pokemon input accepts Dex number (`1-386`) or Gen3 name.
-- Autocomplete loads locally from bundled `assets/gen3/gen3_names.json`.
-- Sprite preview is **shiny-only** (`*_shiny.png`).
-- No runtime sprite downloads.
+The pin icon keeps the window on top; the sun/moon switches theme.
 
-## Reset Input
+## What's New
+**2.0.0:** rebuilt with a horizontal layout, press-to-set hotkeys, LT/RT triggers, more keys, search as you type, undo instead of a reset prompt, session count, keep on top, light/dark theme and a single exe. [Notes](docs/RELEASE_NOTES_2.0.0.md)
 
-- Field starts empty and shows placeholder: `Input hotkey and press Enter...`
-- Single-key keyboard inputs work (examples: `space`, `z`, `r`).
-- Combo keyboard inputs work (examples: `ctrl+r`, `ctrl+shift+r`).
-- Controller input works on Windows via built-in XInput (examples: `pad:rb`, `pad:a`, `pad:dpad_up`, `pad:lb+rb`).
-
-Supported controller tokens:
-- face: `a`, `b`, `x`, `y`, `cross`, `circle`, `square`, `triangle`
-- shoulder: `lb`, `rb`, `l1`, `r1`
-- system: `start`, `back`, `select`, `options`, `share`, `plus`, `minus`
-- sticks: `l3`, `r3`
-- dpad: `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`
-- raw: `button0` ... `button9`
-
-## Build EXE (Windows)
-
+## Run from source
 ```powershell
-& "$env:APPDATA\Python\Python313\Scripts\pyinstaller.exe" --noconfirm --clean --windowed --name KiraTally --icon "assets\logo.ico" --add-data "assets\logo.png;assets" --add-data "assets\gen3;assets\gen3" main.py
+python -m pip install -r requirements-gui.txt
+python main.py
 ```
 
-Output:
-- `dist/KiraTally/KiraTally.exe`
+Tests (no dependencies needed):
+```powershell
+python -m unittest discover -s tests
+```
+
+## Build
+`build_standalone.bat` runs the tests, builds `dist\KiraTally.exe` with PyInstaller, and keeps a copy as `releases\KiraTally-<version>.exe`.
+
+## Project structure
+- `main.py`: launcher.
+- `kiratally/core.py`: Pokédex, hotkey parsing, save file (no window, fully tested).
+- `kiratally/hotkeys.py`: Windows keyboard and XInput controller polling.
+- `kiratally/gui.py`: the pywebview window and the API the page calls.
+- `assets/ui/index.html`: the interface.
+- `assets/gen3/`: shiny sprites and names.
+
+Data is saved in `%APPDATA%\KiraTally\data.json`.

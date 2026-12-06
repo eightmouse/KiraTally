@@ -1,4 +1,4 @@
-from src.kiratally_app import main
+from kiratally.gui import main
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
