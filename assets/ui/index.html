@@ -219,9 +219,10 @@ button { font: inherit; color: inherit; }
 .stat { padding: 12px 14px; border-radius: 12px; min-width: 0; position: relative; }
 .stat .v { font-size: 22px; font-weight: 600; margin-top: 2px; line-height: 1.2; white-space: nowrap; }
 .stat .h { color: var(--muted); font-size: 11.5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat .meter { margin-top: 7px; height: 3px; }
+.stat .meter { margin-top: 6px; height: 3px; }
 .stat .meter i { background: var(--gold); }
-button.stat { border: 0; background: transparent; text-align: left; cursor: pointer; transition: background-color .15s; }
+button.stat { border: 0; background: transparent; text-align: left; cursor: pointer; transition: background-color .15s;
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
 button.stat:hover { background: var(--card-2); }
 .stat .edit { position: absolute; right: 10px; top: 12px; width: 13px; height: 13px; color: var(--muted); opacity: 0; transition: opacity .15s; }
 button.stat:hover .edit { opacity: 1; }
@@ -429,9 +430,10 @@ button.stat:hover .edit { opacity: 1; }
 
       <aside class="side">
         <section class="card stats">
-          <div class="stat">
-            <p class="label">Chance by now</p>
+          <div class="stat" title="How many hunters would have found it within this many encounters. Every encounter is its own roll at the same odds, so your next one isn't more likely to be shiny: this shows how lucky your hunt has been so far.">
+            <p class="label">Luck</p>
             <div class="v num" id="chance">0%</div>
+            <div class="h" id="chance-h">of hunters had it</div>
             <div class="meter"><i id="chance-bar"></i></div>
           </div>
           <button class="stat" id="odds-btn" title="Change the shiny odds">
@@ -712,7 +714,9 @@ const KT = {
     $("chance").textContent = pct(c);
     $("chance-bar").style.width = (c * 100).toFixed(1) + "%";
     $("fchance-bar").style.width = (c * 100).toFixed(1) + "%";
-    $("fchance-t").innerHTML = `<b>${pct(c)}</b> chance by now`;
+    const times = h.count / Math.max(1, h.odds);
+    $("fchance-t").innerHTML = `<b>${times < 0.1 ? times.toFixed(2) : times.toFixed(1)}×</b> the odds`;
+    $("fchance-t").title = `${pct(c)} of hunters would have it by now`;
     $("odds").textContent = "1/" + fmt(h.odds);
     const known = ODDS.find((o) => o.n === h.odds);
     const past = h.count / h.odds;

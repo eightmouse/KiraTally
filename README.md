@@ -16,12 +16,12 @@ Your count is saved after every encounter, and you can always fix it by hand.
 
 ## Features
 - **Auto-count:** show KiraTally one screen that appears once per encounter (your HP box in battle, say), and it counts each encounter once. It works with any emulator or capture-card window, even behind other windows.
-- **Focus mode:** a small window with just your target, the count and your chance. Use it beside your game or as a stream widget.
+- **Focus mode:** a small window with just your target, the count and how far into the odds you are. Use it beside your game or as a stream widget.
 
   ![Focus mode](docs/focus.png)
 - **Spots your shiny:** while auto-count watches, KiraTally recognises the Pokémon you're hunting by its colours, on either side of the battle (your starter, or a wild one), and tells you when it's the shiny. You confirm, so a false alarm never lands in your finds.
 - **Found it!** celebrates your shiny with the encounters and time it took, then starts a new hunt.
-- **Odds, chance and pace:** pick your odds (Gen 2–5, Gen 6+, Shiny Charm, Masuda or custom) and see your chance by now, encounters per hour and time spent hunting.
+- **Odds, luck and pace:** pick your odds (Gen 2–5, Gen 6+, Shiny Charm, Masuda or custom) and see how lucky your hunt has been (the share of hunters who would have it by now), encounters per hour and time spent hunting.
 - **Global hotkey:** keyboard keys, combos like `Ctrl + R`, or controller buttons like `LB + RB` (XInput: Xbox and most PC pads, triggers included). It works while your game has focus.
 - **Press to set:** click *Set hotkey* and press what you want. No key names to type.
 - **Shiny sprite of your target:** search 649 Pokémon by name or Dex number, and pick the sprite style that matches your game.
@@ -49,7 +49,7 @@ Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/rele
 - If it misses or double-counts, set it up again on a different part of the screen, or adjust *Match needed*.
 
 ## What's New
-**3.0.0:** auto-count (KiraTally watches your game window and counts each encounter once) that also spots your shiny on either side of the battle, Gen 4 and 5 Pokémon with Gen 3/4/5 sprite styles, a redesigned 16:9 window with smooth animations, focus mode for streams, a Found it! celebration, and odds, chance and pace. [Notes](docs/RELEASE_NOTES_3.0.0.md)
+**3.0.0:** auto-count (KiraTally watches your game window and counts each encounter once) that also spots your shiny on either side of the battle, Gen 4 and 5 Pokémon with Gen 3/4/5 sprite styles, a redesigned 16:9 window with smooth animations, focus mode for streams, a Found it! celebration, and odds, luck and pace. [Notes](docs/RELEASE_NOTES_3.0.0.md)
 
 **2.0.0:** rebuilt with a horizontal layout, press-to-set hotkeys, LT/RT triggers, more keys, search as you type, undo instead of a reset prompt, session count, keep on top, light/dark theme and a single exe. [Notes](docs/RELEASE_NOTES_2.0.0.md)
 

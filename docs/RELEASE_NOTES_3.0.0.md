@@ -32,13 +32,13 @@ While auto-count watches, KiraTally also looks for the Pokémon you're hunting, 
 - **Smooth everywhere:** the count rolls up, the sprite hops on every encounter, and menus and screens fade and slide in.
 
 ## Focus mode
-Click the focus icon (top right) for a small window with just your shiny target, the count and your chance so far. It's handy beside a game, or as a **widget for streams** (capture the window in OBS). Hover to see +1/−, *Found it!* and the way back. Double-click also returns to the full window. Each mode remembers its own size.
+Click the focus icon (top right) for a small window with just your shiny target, the count and how far into the odds you are. It's handy beside a game, or as a **widget for streams** (capture the window in OBS). Hover to see +1/−, *Found it!* and the way back. Double-click also returns to the full window. Each mode remembers its own size.
 
 ## Found it!
 When the shiny shows up, press **Found it!**: a celebration with your shiny, how many encounters it took and how long. Auto-count stops so the number stays put. Then start a new hunt from 0, or keep counting. The shinies you find are tallied at the bottom of the window.
 
-## Odds, chance and pace
-- **Chance by now:** how likely you were to have found it by this many encounters, with a bar.
+## Odds, luck and pace
+- **Luck:** the share of hunters who would have found it by this many encounters, with a bar. Every encounter is still its own roll at the same odds, so this tells you how lucky your hunt has been, not that the next one is more likely.
 - **Odds:** 1/8192 (Gen 2–5), 1/4096 (Gen 6+), Shiny Charm, Masuda (with or without the charm), or any custom odds (for example a patched game). It also shows how far past the odds you are.
 - **This session and pace:** encounters since you opened KiraTally, encounters per hour, and total time spent hunting. Breaks don't count.
 
