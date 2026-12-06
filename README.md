@@ -65,7 +65,7 @@ python -m unittest discover -s tests
 ```
 
 ## Build
-`build_standalone.bat` runs the tests, builds `dist\KiraTally.exe` with PyInstaller, and keeps a copy as `releases\KiraTally-<version>.exe`.
+`build_standalone.bat` runs the tests and builds `releases\<version>\KiraTally.exe` with PyInstaller, ready to attach to the GitHub release. Its working files go to a temp folder and are removed afterwards.
 
 ## Project structure
 - `main.py`: launcher.
