@@ -265,3 +265,9 @@ def snapshot(hwnd: int, max_width: int = 560) -> tuple[bytes, int, int]:
 def sample(hwnd: int, area: tuple[float, float, float, float], size: tuple[int, int]) -> bytes:
     with Grab(hwnd) as grab:
         return grab.scaled(*area, *size)
+
+
+def sample_many(hwnd: int, areas: list, size: tuple[int, int]) -> list[bytes]:
+    """Several areas from the same picture of the window."""
+    with Grab(hwnd) as grab:
+        return [grab.scaled(*area, *size) for area in areas]

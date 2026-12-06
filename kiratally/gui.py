@@ -20,8 +20,9 @@ from urllib.parse import urlencode
 import webview
 
 from . import APP_VERSION, ISSUES_URL, capture, hotkeys
-from .autocount import SAMPLE_H, SAMPLE_W, Detector, Trigger, pick_window, similarity
-from .core import Binding, Pokedex, State, Store, parse_binding, resource_path
+from .window import Shape
+from .autocount import MIN_CONTRAST, SAMPLE_H, SAMPLE_W, Detector, Trigger, contrast, pick_window, shifted_similarity, similarity
+from .core import Binding, Find, Hunt, Pokedex, State, Store, parse_binding, resource_path
 
 WINDOW_BG = {"light": "#FFFFFF", "dark": "#141417"}
 
@@ -59,6 +60,10 @@ class Api:
         self._setup_grab: capture.Grab | None = None
         self._setup_window: capture.WindowInfo | None = None
         self._setup_reference = b""
+        self._grab_lock = threading.Lock()  # one thread at a time on the snapshot's GDI bitmap
+        self._last_count = 0.0
+        self._session_started = 0.0
+        self._shape = Shape()
 
     # ------------------------------------------------------------ helpers
 
@@ -71,6 +76,9 @@ class Api:
             "count": hunt.count,
             "session": self._session,
             "started": hunt.started,
+            "odds": hunt.odds,
+            "seconds": round(hunt.seconds),
+            "session_seconds": round(time.monotonic() - self._session_started) if self._session_started else 0,
             "sprite": _data_uri(self._dex.sprite_path(hunt.dex)),
         }
 
@@ -94,9 +102,25 @@ class Api:
             new = max(0, hunt.count + int(delta))
             self._session += new - hunt.count
             hunt.count = new
+            if delta > 0:
+                now = time.monotonic()
+                if self._last_count:
+                    hunt.add_time(now - self._last_count)
+                if not self._session_started:
+                    self._session_started = now
+                self._last_count = now
             self._before_reset = None
             self._save()
-            return {"count": hunt.count, "session": self._session}
+            return self._count_ui()
+
+    def _count_ui(self) -> dict:
+        hunt = self._state.hunt
+        return {
+            "count": hunt.count,
+            "session": self._session,
+            "seconds": round(hunt.seconds),
+            "session_seconds": round(time.monotonic() - self._session_started) if self._session_started else 0,
+        }
 
     def _on_hotkey(self) -> None:
         result = self._change(+1)
@@ -122,6 +146,8 @@ class Api:
             "hotkeys_supported": hotkeys.SUPPORTED,
             "auto": self._auto_ui(),
             "auto_supported": capture.SUPPORTED,
+            "focus": self._state.focus,
+            "finds": len(self._state.finds),
         }
 
     def sprites(self, dexes: list[int]) -> dict:
@@ -149,8 +175,9 @@ class Api:
             self._before_reset = hunt.count
             hunt.count = 0
             self._session = 0
+            self._session_started = self._last_count = 0.0
             self._save()
-            return {"count": 0, "session": 0, "previous": self._before_reset}
+            return {**self._count_ui(), "previous": self._before_reset}
 
     def undo_reset(self) -> dict:
         with self._lock:
@@ -158,7 +185,59 @@ class Api:
                 self._state.hunt.count = self._before_reset
                 self._before_reset = None
                 self._save()
-            return {"count": self._state.hunt.count, "session": self._session}
+            return self._count_ui()
+
+    def set_odds(self, odds: int) -> dict:
+        with self._lock:
+            self._state.hunt.odds = min(1_000_000, max(1, int(odds)))
+            self._save()
+            return self._hunt_ui()
+
+    def found(self) -> dict:
+        """The shiny showed up: remember it and stop auto-counting."""
+        with self._lock:
+            hunt = self._state.hunt
+            self._state.finds.append(Find(dex=hunt.dex, count=hunt.count, seconds=hunt.seconds))
+            self._save()
+            if self._trigger.enabled:
+                self._trigger.enabled = False
+                self._save_trigger()
+            mon = self._dex.get(hunt.dex)
+            return {
+                "name": mon.name if mon else f"#{hunt.dex}", "dex": hunt.dex, "count": hunt.count,
+                "seconds": round(hunt.seconds), "odds": hunt.odds, "finds": len(self._state.finds),
+                "sprite": _data_uri(self._dex.sprite_path(hunt.dex)), "auto": self._auto_ui(),
+            }
+
+    def new_hunt(self) -> dict:
+        """Start over from 0 on the same Pokemon (pick another one from the list)."""
+        with self._lock:
+            old = self._state.hunt
+            self._state.hunts[self._state.active] = Hunt(dex=old.dex, odds=old.odds)
+            self._session = 0
+            self._session_started = self._last_count = 0.0
+            self._before_reset = None
+            self._save()
+            return self._hunt_ui()
+
+    def set_focus(self, focus: bool) -> bool:
+        """Switch between the full window and the compact focus window."""
+        with self._lock:
+            self._remember_width()
+            self._state.focus = bool(focus)
+            self._save()
+        self._shape.min_width = 320 if self._state.focus else 640
+        self._shape.resize(self._state.focus_width if self._state.focus else self._state.width)
+        return self._state.focus
+
+    def _remember_width(self) -> None:
+        if not self._shape.hwnd:
+            return
+        width = self._shape.client_width()
+        if self._state.focus:
+            self._state.focus_width = min(1920, max(320, width))
+        else:
+            self._state.width = min(3840, max(640, width))
 
     def capture_hotkey(self) -> dict:
         """Blocks until a key/button combo is pressed and released."""
@@ -241,15 +320,21 @@ class Api:
         if state != "ok":
             return {"ok": False, "error": "That window is minimized." if state == "minimized" else "That window is gone."}
         try:
-            grab = capture.Grab(hwnd)
-            scale = min(1.0, 560 / grab.width)
-            w, h = max(1, int(grab.width * scale)), max(1, int(grab.height * scale))
-            bmp = capture.bmp_bytes(grab.scaled(0, 0, 1, 1, w, h), w, h)
+            with self._grab_lock:
+                grab = capture.Grab(hwnd)
+                scale = min(1.0, 560 / grab.width)
+                w, h = max(1, int(grab.width * scale)), max(1, int(grab.height * scale))
+                rgb = grab.scaled(0, 0, 1, 1, w, h)
+                bmp = capture.bmp_bytes(rgb, w, h)
         except OSError as exc:
             return {"ok": False, "error": f"Couldn't read that window: {exc}"}
         self._setup_grab = grab
+        warning = ""
+        if max(rgb) < 24:
+            warning = "This snapshot is black. Wait until the battle is on screen, then take it again."
         self._setup_window = next((w for w in capture.list_windows() if w.hwnd == hwnd), None) or capture.WindowInfo(hwnd, capture.window_title(hwnd), "")
-        return {"ok": True, "image": "data:image/bmp;base64," + base64.b64encode(bmp).decode("ascii"), "width": w, "height": h}
+        return {"ok": True, "image": "data:image/bmp;base64," + base64.b64encode(bmp).decode("ascii"), "width": w, "height": h,
+                "warning": warning}
 
     def auto_test(self, area: list[float]) -> dict:
         """How the chosen area looks now, compared with the snapshot."""
@@ -257,12 +342,15 @@ class Api:
         if grab is None or win is None:
             return {"ok": False}
         area_t = _area(area)
-        reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
+        with self._grab_lock:
+            reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
+        if contrast(reference) < MIN_CONTRAST:
+            return {"ok": True, "match": None, "plain": True}
         try:
             live = capture.sample(win.hwnd, area_t, (SAMPLE_W, SAMPLE_H))
         except OSError:
             return {"ok": False}
-        return {"ok": True, "match": round(similarity(reference, live) * 100)}
+        return {"ok": True, "match": round(shifted_similarity(reference, live) * 100)}
 
     def auto_save(self, area: list[float], threshold: int) -> dict:
         grab, win = self._setup_grab, self._setup_window
@@ -271,10 +359,16 @@ class Api:
         area_t = _area(area)
         if area_t[2] < 0.01 or area_t[3] < 0.01:
             return {"ok": False, "error": "Drag a box over the part to watch."}
+        with self._grab_lock:
+            reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
+            scene = grab.scaled(0, 0, 1, 1, SAMPLE_W, SAMPLE_H)
+        if contrast(reference) < MIN_CONTRAST:
+            return {"ok": False, "error": "That box is plain (all one colour) in the snapshot, so it would also match fades and blank screens. "
+                                          "Take the snapshot while the battle is showing and box something with detail, like your HP box."}
         self._trigger = Trigger(
-            process=win.process, title=win.title, area=area_t,
-            reference=grab.scaled(*area_t, SAMPLE_W, SAMPLE_H),
+            process=win.process, title=win.title, area=area_t, reference=reference,
             threshold=min(99, max(50, int(threshold))), enabled=True,
+            scene=scene if contrast(scene) >= MIN_CONTRAST else b"",
         )
         self._save_trigger()
         self._drop_setup_grab()
@@ -337,6 +431,9 @@ class Api:
             except Exception:
                 self._hwnd = 0
         apply_title_bar(window, self._state.theme or "dark")  # dark is the default page theme
+        self._shape.install(window)
+        self._shape.min_width = 320 if self._state.focus else 640
+        self._shape.resize(self._state.focus_width if self._state.focus else self._state.width, animate=False)
         self._listener.start()
         self._watcher.start()
 
@@ -345,6 +442,7 @@ class Api:
         self._watcher.stop()
         self.cancel_capture()
         with self._lock:
+            self._remember_width()
             self._save()
 
 
@@ -430,17 +528,19 @@ class AutoWatcher:
             self._status(now, {"state": state, "title": self._title})
             return
         try:
-            live = capture.sample(self._hwnd, trigger.area, (SAMPLE_W, SAMPLE_H))
+            live, whole = capture.sample_many(self._hwnd, [trigger.area, (0, 0, 1, 1)], (SAMPLE_W, SAMPLE_H))
         except OSError:
             self.detector.reset()
             self._status(now, {"state": "minimized", "title": self._title})
             return
-        score = similarity(trigger.reference, live)
-        counted = self.detector.update(now, score)
+        score = shifted_similarity(trigger.reference, live)
+        scene = similarity(trigger.scene, whole) if trigger.scene else None
+        counted = self.detector.update(now, score, scene)
         if counted:
             self.api._on_auto_count()
         self._status(now, {"state": "watching", "title": self._title, "match": round(score * 100),
-                           "armed": self.detector.armed, "counted": counted}, force=counted)
+                           "armed": self.detector.armed, "leaving": self.detector.waiting_to_leave,
+                           "counted": counted}, force=counted)
 
 
 def apply_title_bar(window: webview.Window | None, theme: str) -> None:
@@ -467,9 +567,9 @@ def main() -> int:
         "KiraTally",
         url=str(resource_path("ui", "index.html")),
         js_api=api,
-        width=900,
-        height=420,
-        min_size=(780, 380),
+        width=(api._state.focus_width if api._state.focus else api._state.width) + 16,
+        height=round((api._state.focus_width if api._state.focus else api._state.width) * 9 / 16) + 39,
+        min_size=(320, 220),
         on_top=api._state.on_top,
         background_color=WINDOW_BG[theme],
     )

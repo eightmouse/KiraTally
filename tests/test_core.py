@@ -8,11 +8,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from kiratally.core import (  # noqa: E402
     PAD_BITS,
+    Find,
     Hunt,
     Pokedex,
     State,
     Store,
     binding_from_pad_mask,
+    chance_by_now,
     display_name,
     keyboard_binding,
     parse_binding,
@@ -74,6 +76,20 @@ class BindingTests(unittest.TestCase):
         self.assertEqual(keyboard_binding(["r", "ctrl", "r"]).text, "ctrl+r")
 
 
+class HuntMathTests(unittest.TestCase):
+    def test_chance_by_now(self):
+        self.assertAlmostEqual(chance_by_now(8192, 8192), 0.632, places=3)
+        self.assertEqual(chance_by_now(0, 8192), 0.0)
+        self.assertEqual(chance_by_now(1, 1), 1.0)
+
+    def test_hunting_time_skips_breaks(self):
+        h = Hunt()
+        h.add_time(20)
+        h.add_time(3600)  # a break
+        h.add_time(-1)
+        self.assertEqual(h.seconds, 20)
+
+
 class StoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -115,6 +131,20 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(state.hotkey, "")
         self.assertIsNone(state.theme)
         self.assertEqual(state.active, 0)
+
+    def test_new_fields_round_trip(self):
+        store = Store(self.dir, legacy=self.dir / "none")
+        state = State(hunts=[Hunt(dex=384, count=10, odds=4096, seconds=125.5)], focus=True, width=1280, focus_width=400)
+        state.finds.append(Find(dex=25, count=999, seconds=3600))
+        store.save(state)
+        again = store.load()
+        self.assertEqual(again.hunt, state.hunt)
+        self.assertEqual(again.finds, state.finds)
+        self.assertEqual((again.focus, again.width, again.focus_width), (True, 1280, 400))
+
+    def test_odds_and_time_are_cleaned(self):
+        h = Hunt.from_dict({"dex": 1, "count": 3, "odds": "abc", "seconds": -5})
+        self.assertEqual((h.odds, h.seconds), (8192, 0.0))
 
     def test_corrupt_file_falls_back(self):
         (self.dir / "data.json").write_text("{not json")

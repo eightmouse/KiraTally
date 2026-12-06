@@ -12,15 +12,20 @@ Your count is saved after every encounter, and you can always fix it by hand.
 ![KiraTally hunting a shiny Rayquaza](docs/screenshot.png)
 
 > [!NOTE]
-> **2.1.0** is the current version: **auto-count**. KiraTally watches your game window and counts each encounter or reset for you. See [What's New](#whats-new).
+> **2.1.0** is the current version: **auto-count**, a redesigned 16:9 window, **focus mode** for streams, and a **Found it!** celebration. See [What's New](#whats-new).
 
 ## Features
-- **Auto-count:** show KiraTally one screen that appears once per encounter (your HP box in battle, say), and it counts each time that screen comes back. It works with any emulator or capture-card window, even behind other windows.
+- **Auto-count:** show KiraTally one screen that appears once per encounter (your HP box in battle, say), and it counts each encounter once. It works with any emulator or capture-card window, even behind other windows.
+- **Focus mode:** a small window with just your target, the count and your chance. Use it beside your game or as a stream widget.
+
+  ![Focus mode](docs/focus.png)
+- **Found it!** celebrates your shiny with the encounters and time it took, then starts a new hunt.
+- **Odds, chance and pace:** pick your odds (Gen 2–5, Gen 6+, Shiny Charm, Masuda or custom) and see your chance by now, encounters per hour and time spent hunting.
 - **Global hotkey:** keyboard keys, combos like `Ctrl + R`, or controller buttons like `LB + RB` (XInput: Xbox and most PC pads, triggers included). It works while your game has focus.
 - **Press to set:** click *Set hotkey* and press what you want. No key names to type.
 - **Shiny sprite of your target:** search by name or Dex number.
 - **Undo** for mistakes and resets, and a count of what you added this session.
-- **Fits beside your game:** a wide, compact window, with keep-on-top and light or dark theme.
+- **16:9 and resizable:** the window keeps its shape and scales smoothly, with keep-on-top and a light or dark theme.
 - **One file:** `KiraTally.exe`, nothing to install. Your data stays on your PC.
 
 Currently covers the Gen 3 Pokédex (#001–#386). The full National Dex is coming next.
@@ -29,20 +34,21 @@ Currently covers the Gen 3 Pokédex (#001–#386). The full National Dex is comi
 Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/releases) and run it. Requires Windows 10/11 (it uses the Edge WebView2 runtime built into Windows).
 
 ## How to use
-1. **Hunting:** click the search box, type a name or Dex number, press Enter.
+1. **Hunting:** click the Pokémon's name, type a name or Dex number, press Enter.
 2. **Hotkey:** click *Set hotkey* and press a key, a combo or controller buttons. Esc cancels.
 3. **Auto-count (optional):** click *Set up*, pick your game window, take a snapshot during a battle (or on the screen you reset to), and drag a box over something that looks the same every time, like your own Pokémon's HP box. Not the wild Pokémon: it changes every encounter.
 4. Hunt. **−** takes one off. **↺** resets to 0, with *Undo* in case you didn't mean it.
+5. When it shows up, press **Found it!**
 
 ### Auto-count tips
-- Pick something that stays on screen **for the whole battle** and never appears outside one. Then each battle counts once, even if you fight a few turns.
+- Pick something that's on screen **in every battle** and never outside one. Each battle counts once, even if you fight a few turns: KiraTally waits until you've left the battle before it can count again.
 - For **soft resets**, use a screen you pass once per reset, like the title screen or the *Continue* menu.
 - The game window may be **behind** other windows, just not minimized.
 - **Capture card:** pick the app that shows the console (OBS projector, the capture card's own app, ...).
 - If it misses or double-counts, set it up again on a different part of the screen, or adjust *Match needed*.
 
 ## What's New
-**2.1.0:** auto-count: KiraTally watches your game window and counts each encounter or reset by itself, with live status. The Pokémon search fits the window, opens on your target and shows sprites. [Notes](docs/RELEASE_NOTES_2.1.0.md)
+**2.1.0:** auto-count (KiraTally watches your game window and counts each encounter once), a redesigned 16:9 window with smooth animations, focus mode for streams, a Found it! celebration, and odds, chance and pace. [Notes](docs/RELEASE_NOTES_2.1.0.md)
 
 **2.0.0:** rebuilt with a horizontal layout, press-to-set hotkeys, LT/RT triggers, more keys, search as you type, undo instead of a reset prompt, session count, keep on top, light/dark theme and a single exe. [Notes](docs/RELEASE_NOTES_2.0.0.md)
 
@@ -65,7 +71,8 @@ python -m unittest discover -s tests
 - `kiratally/core.py`: Pokédex, hotkey parsing, save file (no window, fully tested).
 - `kiratally/hotkeys.py`: Windows keyboard and XInput controller polling.
 - `kiratally/capture.py`: lists windows and reads a game window's picture (Windows' own PrintWindow, no extra packages).
-- `kiratally/autocount.py`: compares the picked area with the saved one and counts once per appearance (fully tested).
+- `kiratally/autocount.py`: compares the picked area with the saved one and counts once per encounter (fully tested).
+- `kiratally/window.py`: keeps the window 16:9 while resizing, and the smooth resize for focus mode.
 - `kiratally/gui.py`: the pywebview window and the API the page calls.
 - `assets/ui/index.html`: the interface.
 - `assets/gen3/`: shiny sprites and names.

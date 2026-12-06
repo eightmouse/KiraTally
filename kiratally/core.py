@@ -232,18 +232,62 @@ def _today() -> str:
     return date.today().isoformat()
 
 
+DEFAULT_ODDS = 8192
+IDLE_GAP = 300.0  # seconds between counts above this aren't hunting time
+
+
+def _num(value, default, low, high, kind=int):
+    try:
+        return min(high, max(low, kind(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def chance_by_now(count: int, odds: int) -> float:
+    """Chance (0..1) that at least one of `count` encounters was shiny."""
+    if odds <= 1:
+        return 1.0 if count > 0 else 0.0
+    return 1.0 - (1.0 - 1.0 / odds) ** max(0, count)
+
+
 @dataclass
 class Hunt:
     dex: int = 1
     count: int = 0
     started: str = field(default_factory=_today)
+    odds: int = DEFAULT_ODDS  # 1 in this many
+    seconds: float = 0.0  # time spent hunting (gaps over IDLE_GAP left out)
+
+    def add_time(self, gap: float) -> None:
+        if 0 < gap <= IDLE_GAP:
+            self.seconds += gap
 
     @classmethod
     def from_dict(cls, data: dict) -> "Hunt":
         return cls(
-            dex=max(1, int(data.get("dex", 1) or 1)),
-            count=max(0, int(data.get("count", 0) or 0)),
+            dex=_num(data.get("dex", 1), 1, 1, 10_000),
+            count=_num(data.get("count", 0), 0, 0, 10**9),
             started=str(data.get("started") or _today()),
+            odds=_num(data.get("odds", DEFAULT_ODDS), DEFAULT_ODDS, 1, 1_000_000),
+            seconds=_num(data.get("seconds", 0), 0.0, 0.0, 10.0**9, float),
+        )
+
+
+@dataclass
+class Find:
+    """A shiny found: what, after how many, when."""
+    dex: int
+    count: int
+    seconds: float
+    date: str = field(default_factory=_today)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Find":
+        return cls(
+            dex=_num(data.get("dex", 1), 1, 1, 10_000),
+            count=_num(data.get("count", 0), 0, 0, 10**9),
+            seconds=_num(data.get("seconds", 0), 0.0, 0.0, 10.0**9, float),
+            date=str(data.get("date") or _today()),
         )
 
 
@@ -255,6 +299,10 @@ class State:
     theme: str | None = None
     on_top: bool = False
     auto: dict = field(default_factory=dict)  # autocount.Trigger.to_dict()
+    finds: list[Find] = field(default_factory=list)
+    focus: bool = False  # compact window
+    width: int = 960  # window width (design px) in each mode
+    focus_width: int = 480
 
     @property
     def hunt(self) -> Hunt:
@@ -270,6 +318,10 @@ class State:
             "theme": self.theme,
             "on_top": self.on_top,
             "auto": self.auto,
+            "finds": [f.__dict__.copy() for f in self.finds],
+            "focus": self.focus,
+            "width": self.width,
+            "focus_width": self.focus_width,
             "active": self.active,
             "hunts": [h.__dict__.copy() for h in self.hunts],
         }
@@ -287,6 +339,10 @@ class State:
             theme=theme if theme in ("light", "dark") else None,
             on_top=bool(data.get("on_top", False)),
             auto=data.get("auto") if isinstance(data.get("auto"), dict) else {},
+            finds=[Find.from_dict(f) for f in data.get("finds") or [] if isinstance(f, dict)],
+            focus=bool(data.get("focus", False)),
+            width=_num(data.get("width", 960), 960, 640, 3840),
+            focus_width=_num(data.get("focus_width", 480), 480, 320, 1920),
         )
         try:
             binding = parse_binding(str(data.get("hotkey") or ""))

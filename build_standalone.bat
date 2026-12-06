@@ -43,9 +43,14 @@ if errorlevel 1 (
 
 if not exist "releases" mkdir "releases"
 copy /y "dist\KiraTally.exe" "releases\KiraTally-%APPVER%.exe" >nul
+set "COPYERR=%ERRORLEVEL%"
 
 echo.
 echo [OK] Standalone built: dist\KiraTally.exe
-echo [OK] Archived copy:    releases\KiraTally-%APPVER%.exe
+if "%COPYERR%"=="0" (
+  echo [OK] Archived copy:    releases\KiraTally-%APPVER%.exe
+) else (
+  echo [WARN] Could not update releases\KiraTally-%APPVER%.exe ^(is it running?^). Close it and build again.
+)
 pause
 exit /b 0
