@@ -115,6 +115,15 @@ class Api:
             "hotkeys_supported": hotkeys.SUPPORTED,
         }
 
+    def sprites(self, dexes: list[int]) -> dict:
+        """Small sprites for the search list, as data URIs keyed by Dex number."""
+        out = {}
+        for dex in list(dexes)[:80]:
+            uri = _data_uri(self._dex.sprite_path(int(dex)))
+            if uri:
+                out[str(int(dex))] = uri
+        return out
+
     def set_pokemon(self, dex: int) -> dict:
         with self._lock:
             if self._dex.get(int(dex)) is not None:
@@ -217,8 +226,7 @@ class Api:
                 self._hwnd = int(window.native.Handle.ToInt32())
             except Exception:
                 self._hwnd = 0
-        if self._state.theme:
-            apply_title_bar(window, self._state.theme)
+        apply_title_bar(window, self._state.theme or "dark")  # dark is the default page theme
         self._listener.start()
 
     def _close(self) -> None:
