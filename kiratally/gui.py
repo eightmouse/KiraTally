@@ -351,8 +351,11 @@ class Api:
         if grab is None or win is None:
             return {"ok": False}
         area_t = _area(area)
-        with self._grab_lock:
-            reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
+        try:
+            with self._grab_lock:
+                reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
+        except OSError:
+            return {"ok": False}
         if contrast(reference) < MIN_CONTRAST:
             return {"ok": True, "match": None, "plain": True}
         try:
@@ -368,9 +371,12 @@ class Api:
         area_t = _area(area)
         if area_t[2] < 0.01 or area_t[3] < 0.01:
             return {"ok": False, "error": "Drag a box over the part to watch."}
-        with self._grab_lock:
-            reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
-            scene = grab.scaled(0, 0, 1, 1, SAMPLE_W, SAMPLE_H)
+        try:
+            with self._grab_lock:
+                reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
+                scene = grab.scaled(0, 0, 1, 1, SAMPLE_W, SAMPLE_H)
+        except OSError:
+            return {"ok": False, "error": "Couldn't read the snapshot. Take it again."}
         if contrast(reference) < MIN_CONTRAST:
             return {"ok": False, "error": "That box is plain (all one colour) in the snapshot, so it would also match fades and blank screens. "
                                           "Take the snapshot while the battle is showing and box something with detail, like your HP box."}

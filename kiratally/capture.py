@@ -177,9 +177,19 @@ class Grab:
         self.width, self.height = client_size(hwnd)
         if self.width <= 0 or self.height <= 0:
             raise OSError("window has no picture (minimized?)")
-        self._screen = user32.GetDC(None)
-        self.dc = gdi32.CreateCompatibleDC(self._screen)
-        self._bmp = gdi32.CreateCompatibleBitmap(self._screen, self.width, self.height)
+        # Only memory DCs are kept: any thread can use them. A screen DC from
+        # GetDC belongs to its thread and stops working when that thread ends
+        # (the setup screen's calls each come on a new thread).
+        screen = user32.GetDC(None)
+        try:
+            self.dc = gdi32.CreateCompatibleDC(screen)
+            self._bmp = gdi32.CreateCompatibleBitmap(screen, self.width, self.height)
+        finally:
+            user32.ReleaseDC(None, screen)
+        if not self.dc or not self._bmp:
+            if self.dc:
+                gdi32.DeleteDC(self.dc)
+            raise OSError("couldn't make a picture of that size")
         self._old = gdi32.SelectObject(self.dc, self._bmp)
         # A game can be black for real (fades, caves), so the method that works
         # for a window is decided once and then kept.
@@ -197,7 +207,11 @@ class Grab:
     def _from_screen(self) -> None:
         pt = wintypes.POINT(0, 0)
         user32.ClientToScreen(self.hwnd, ctypes.byref(pt))
-        gdi32.BitBlt(self.dc, 0, 0, self.width, self.height, self._screen, pt.x, pt.y, SRCCOPY)
+        screen = user32.GetDC(None)
+        try:
+            gdi32.BitBlt(self.dc, 0, 0, self.width, self.height, screen, pt.x, pt.y, SRCCOPY)
+        finally:
+            user32.ReleaseDC(None, screen)
 
     def _looks_black(self) -> bool:
         data = self.scaled(0.0, 0.0, 1.0, 1.0, 16, 16)
@@ -207,8 +221,15 @@ class Grab:
         """The area (x, y, w, h in 0..1 of the client) scaled to out_w x out_h, as RGB bytes."""
         sx, sy = int(round(x * self.width)), int(round(y * self.height))
         sw, sh = max(1, int(round(w * self.width))), max(1, int(round(h * self.height)))
-        dst = gdi32.CreateCompatibleDC(self._screen)
-        bmp = gdi32.CreateCompatibleBitmap(self._screen, out_w, out_h)
+        # Compatible with our own memory DC (same 32-bit format), not the screen.
+        dst = gdi32.CreateCompatibleDC(self.dc)
+        bmp = gdi32.CreateCompatibleBitmap(self.dc, out_w, out_h)
+        if not dst or not bmp:
+            if bmp:
+                gdi32.DeleteObject(bmp)
+            if dst:
+                gdi32.DeleteDC(dst)
+            raise OSError("couldn't read the picture")
         old = gdi32.SelectObject(dst, bmp)
         try:
             gdi32.SetStretchBltMode(dst, HALFTONE)
@@ -216,11 +237,13 @@ class Grab:
             gdi32.StretchBlt(dst, 0, 0, out_w, out_h, self.dc, sx, sy, sw, sh, SRCCOPY)
             bih = _BIH(ctypes.sizeof(_BIH), out_w, -out_h, 1, 32, 0, 0, 0, 0, 0, 0)
             buf = ctypes.create_string_buffer(out_w * out_h * 4)
-            gdi32.GetDIBits(dst, bmp, 0, out_h, buf, ctypes.byref(bih), 0)
+            lines = gdi32.GetDIBits(dst, bmp, 0, out_h, buf, ctypes.byref(bih), 0)
         finally:
             gdi32.SelectObject(dst, old)
             gdi32.DeleteObject(bmp)
             gdi32.DeleteDC(dst)
+        if lines != out_h:
+            raise OSError("couldn't read the picture")
         raw = buf.raw
         out = bytearray(out_w * out_h * 3)
         out[0::3] = raw[2::4]
@@ -232,7 +255,6 @@ class Grab:
         gdi32.SelectObject(self.dc, self._old)
         gdi32.DeleteObject(self._bmp)
         gdi32.DeleteDC(self.dc)
-        user32.ReleaseDC(None, self._screen)
 
     def __enter__(self) -> "Grab":
         return self
