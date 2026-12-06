@@ -5,16 +5,17 @@
 
 # KiraTally
 
-A shiny hunting counter that stays out of your way. Pick one key, combo or controller button, and KiraTally counts every reset or encounter in the background while you play, whether that's on an emulator or on a console next to you.
+A shiny hunting counter that keeps up with you. Let it watch your game and it counts every encounter or reset by itself, or press your own hotkey or controller button. It works with any emulator, and with a console shown on your PC through a capture card.
 
-It only counts when you press, so there are no false positives from screen reading. Your count is saved after every press.
+Your count is saved after every encounter, and you can always fix it by hand.
 
 ![KiraTally hunting a shiny Rayquaza](docs/screenshot.png)
 
 > [!NOTE]
-> **2.0.1** is the current version: a cleaner Pokémon search that fits the window, with sprites in the list. See [What's New](#whats-new).
+> **2.1.0** is the current version: **auto-count**. KiraTally watches your game window and counts each encounter or reset for you. See [What's New](#whats-new).
 
 ## Features
+- **Auto-count:** show KiraTally one screen that appears once per encounter (your HP box in battle, say), and it counts each time that screen comes back. It works with any emulator or capture-card window, even behind other windows.
 - **Global hotkey:** keyboard keys, combos like `Ctrl + R`, or controller buttons like `LB + RB` (XInput: Xbox and most PC pads, triggers included). It works while your game has focus.
 - **Press to set:** click *Set hotkey* and press what you want. No key names to type.
 - **Shiny sprite of your target:** search by name or Dex number.
@@ -30,10 +31,18 @@ Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/rele
 ## How to use
 1. **Hunting:** click the search box, type a name or Dex number, press Enter.
 2. **Hotkey:** click *Set hotkey* and press a key, a combo or controller buttons. Esc cancels.
-3. Hunt. Each press adds one. **−** takes one off. **↺** resets to 0, with *Undo* in case you didn't mean it.
+3. **Auto-count (optional):** click *Set up*, pick your game window, take a snapshot during a battle (or on the screen you reset to), and drag a box over something that looks the same every time, like your own Pokémon's HP box. Not the wild Pokémon: it changes every encounter.
+4. Hunt. **−** takes one off. **↺** resets to 0, with *Undo* in case you didn't mean it.
+
+### Auto-count tips
+- Pick something that stays on screen **for the whole battle** and never appears outside one. Then each battle counts once, even if you fight a few turns.
+- For **soft resets**, use a screen you pass once per reset, like the title screen or the *Continue* menu.
+- The game window may be **behind** other windows, just not minimized.
+- **Capture card:** pick the app that shows the console (OBS projector, the capture card's own app, ...).
+- If it misses or double-counts, set it up again on a different part of the screen, or adjust *Match needed*.
 
 ## What's New
-**2.0.1:** the Pokémon list fits inside the window, opens on your current target, shows each Pokémon's sprite, and has a clearer highlight that follows the mouse and arrow keys. Large counts shrink to fit. The title bar is dark from the first launch. [Notes](docs/RELEASE_NOTES_2.0.1.md)
+**2.1.0:** auto-count: KiraTally watches your game window and counts each encounter or reset by itself, with live status. The Pokémon search fits the window, opens on your target and shows sprites. [Notes](docs/RELEASE_NOTES_2.1.0.md)
 
 **2.0.0:** rebuilt with a horizontal layout, press-to-set hotkeys, LT/RT triggers, more keys, search as you type, undo instead of a reset prompt, session count, keep on top, light/dark theme and a single exe. [Notes](docs/RELEASE_NOTES_2.0.0.md)
 
@@ -55,6 +64,8 @@ python -m unittest discover -s tests
 - `main.py`: launcher.
 - `kiratally/core.py`: Pokédex, hotkey parsing, save file (no window, fully tested).
 - `kiratally/hotkeys.py`: Windows keyboard and XInput controller polling.
+- `kiratally/capture.py`: lists windows and reads a game window's picture (Windows' own PrintWindow, no extra packages).
+- `kiratally/autocount.py`: compares the picked area with the saved one and counts once per appearance (fully tested).
 - `kiratally/gui.py`: the pywebview window and the API the page calls.
 - `assets/ui/index.html`: the interface.
 - `assets/gen3/`: shiny sprites and names.

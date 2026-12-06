@@ -13,12 +13,14 @@ import json
 import platform
 import sys
 import threading
+import time
 import webbrowser
 from urllib.parse import urlencode
 
 import webview
 
-from . import APP_VERSION, ISSUES_URL, hotkeys
+from . import APP_VERSION, ISSUES_URL, capture, hotkeys
+from .autocount import SAMPLE_H, SAMPLE_W, Detector, Trigger, pick_window, similarity
 from .core import Binding, Pokedex, State, Store, parse_binding, resource_path
 
 WINDOW_BG = {"light": "#FFFFFF", "dark": "#141417"}
@@ -52,6 +54,11 @@ class Api:
             self._listener.binding = None
         if self._dex.get(self._state.hunt.dex) is None:
             self._state.hunt.dex = 1
+        self._trigger = Trigger.from_dict(self._state.auto)
+        self._watcher = AutoWatcher(self)
+        self._setup_grab: capture.Grab | None = None
+        self._setup_window: capture.WindowInfo | None = None
+        self._setup_reference = b""
 
     # ------------------------------------------------------------ helpers
 
@@ -113,6 +120,8 @@ class Api:
             "hunt": self._hunt_ui(),
             "hotkey": self._hotkey_ui(),
             "hotkeys_supported": hotkeys.SUPPORTED,
+            "auto": self._auto_ui(),
+            "auto_supported": capture.SUPPORTED,
         }
 
     def sprites(self, dexes: list[int]) -> dict:
@@ -200,6 +209,106 @@ class Api:
             self._window.on_top = self._state.on_top
         return self._state.on_top
 
+    # ------------------------------------------------------------ auto-count
+
+    def _auto_ui(self) -> dict:
+        t = self._trigger
+        return {"ready": t.ready, "enabled": t.enabled, "title": t.title, "process": t.process,
+                "threshold": t.threshold, "area": list(t.area)}
+
+    def _save_trigger(self) -> None:
+        with self._lock:
+            self._state.auto = self._trigger.to_dict()
+            self._save()
+
+    def auto_windows(self) -> list[dict]:
+        own = self._hwnd
+        return [w.to_ui() for w in capture.list_windows() if w.hwnd != own]
+
+    def auto_begin(self) -> dict:
+        """The setup screen opened: stop watching until it closes."""
+        self._watcher.paused = True
+        windows = self.auto_windows()
+        current = pick_window([capture.WindowInfo(**w) for w in windows], self._trigger) if self._trigger.ready else None
+        return {"windows": windows, "current": current.hwnd if current else None, "auto": self._auto_ui()}
+
+    def auto_snapshot(self, hwnd: int) -> dict:
+        """Picture of the chosen window. The same picture is kept to take the
+        reference from, so it matches what live sampling will see."""
+        self._drop_setup_grab()
+        hwnd = int(hwnd)
+        state = capture.window_state(hwnd)
+        if state != "ok":
+            return {"ok": False, "error": "That window is minimized." if state == "minimized" else "That window is gone."}
+        try:
+            grab = capture.Grab(hwnd)
+            scale = min(1.0, 560 / grab.width)
+            w, h = max(1, int(grab.width * scale)), max(1, int(grab.height * scale))
+            bmp = capture.bmp_bytes(grab.scaled(0, 0, 1, 1, w, h), w, h)
+        except OSError as exc:
+            return {"ok": False, "error": f"Couldn't read that window: {exc}"}
+        self._setup_grab = grab
+        self._setup_window = next((w for w in capture.list_windows() if w.hwnd == hwnd), None) or capture.WindowInfo(hwnd, capture.window_title(hwnd), "")
+        return {"ok": True, "image": "data:image/bmp;base64," + base64.b64encode(bmp).decode("ascii"), "width": w, "height": h}
+
+    def auto_test(self, area: list[float]) -> dict:
+        """How the chosen area looks now, compared with the snapshot."""
+        grab, win = self._setup_grab, self._setup_window
+        if grab is None or win is None:
+            return {"ok": False}
+        area_t = _area(area)
+        reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
+        try:
+            live = capture.sample(win.hwnd, area_t, (SAMPLE_W, SAMPLE_H))
+        except OSError:
+            return {"ok": False}
+        return {"ok": True, "match": round(similarity(reference, live) * 100)}
+
+    def auto_save(self, area: list[float], threshold: int) -> dict:
+        grab, win = self._setup_grab, self._setup_window
+        if grab is None or win is None:
+            return {"ok": False, "error": "Take a snapshot first."}
+        area_t = _area(area)
+        if area_t[2] < 0.01 or area_t[3] < 0.01:
+            return {"ok": False, "error": "Drag a box over the part to watch."}
+        self._trigger = Trigger(
+            process=win.process, title=win.title, area=area_t,
+            reference=grab.scaled(*area_t, SAMPLE_W, SAMPLE_H),
+            threshold=min(99, max(50, int(threshold))), enabled=True,
+        )
+        self._save_trigger()
+        self._drop_setup_grab()
+        self._watcher.restart()
+        return {"ok": True, "auto": self._auto_ui()}
+
+    def auto_end(self) -> dict:
+        """Setup closed without saving."""
+        self._drop_setup_grab()
+        self._watcher.paused = False
+        return self._auto_ui()
+
+    def auto_enable(self, enabled: bool) -> dict:
+        if self._trigger.ready:
+            self._trigger.enabled = bool(enabled)
+            self._save_trigger()
+            self._watcher.restart()
+        return self._auto_ui()
+
+    def auto_set_threshold(self, threshold: int) -> dict:
+        self._trigger.threshold = min(99, max(50, int(threshold)))
+        self._save_trigger()
+        self._watcher.detector.threshold = self._trigger.threshold / 100
+        return self._auto_ui()
+
+    def _drop_setup_grab(self) -> None:
+        if self._setup_grab is not None:
+            self._setup_grab.close()
+            self._setup_grab = None
+
+    def _on_auto_count(self) -> None:
+        result = self._change(+1)
+        self._push(f"KT.onCount({json.dumps(result)}, true)")
+
     def report_bug(self) -> None:
         """Open a pre-filled GitHub issue in the browser. Nothing is sent from
         here: the person reads the text, edits it and submits it themselves."""
@@ -208,6 +317,7 @@ class Api:
             f"- KiraTally {APP_VERSION}",
             f"- {platform.system()} {platform.release()} ({platform.version()})",
             f"- Hotkey: {hotkey['text'] if hotkey else 'none'}",
+            f"- Auto-count: {self._trigger.process or '-'} ({'on' if self._trigger.enabled else 'off'}, {self._trigger.threshold}%)",
         ])
         body = (
             "**What happened?**\n\n\n"
@@ -228,12 +338,109 @@ class Api:
                 self._hwnd = 0
         apply_title_bar(window, self._state.theme or "dark")  # dark is the default page theme
         self._listener.start()
+        self._watcher.start()
 
     def _close(self) -> None:
         self._listener.stop()
+        self._watcher.stop()
         self.cancel_capture()
         with self._lock:
             self._save()
+
+
+def _area(area) -> tuple[float, float, float, float]:
+    x, y, w, h = (min(1.0, max(0.0, float(v))) for v in list(area)[:4])
+    return x, y, min(w, 1.0 - x), min(h, 1.0 - y)
+
+
+class AutoWatcher:
+    """Looks at the game window ~10 times a second and counts each time the
+    saved screen appears. Tells the page what it sees a few times a second."""
+
+    INTERVAL = 0.1
+    STATUS_EVERY = 0.3
+    FIND_EVERY = 2.0
+
+    def __init__(self, api: Api) -> None:
+        self.api = api
+        self.detector = Detector()
+        self.paused = False
+        self._running = False
+        self._hwnd = 0
+        self._title = ""
+        self._next_find = 0.0
+        self._next_status = 0.0
+        self._last_status = None
+
+    def start(self) -> None:
+        if self._running or not capture.SUPPORTED:
+            return
+        self._running = True
+        threading.Thread(target=self._loop, name="kiratally-autocount", daemon=True).start()
+
+    def stop(self) -> None:
+        self._running = False
+
+    def restart(self) -> None:
+        """New or re-enabled trigger: find the window again and start disarmed."""
+        self.detector = Detector(threshold=self.api._trigger.threshold / 100)
+        self._hwnd = 0
+        self._next_find = 0.0
+        self.paused = False
+
+    def _status(self, now: float, status: dict, force: bool = False) -> None:
+        if not force and now < self._next_status:
+            return
+        self._next_status = now + self.STATUS_EVERY
+        self._last_status = status
+        self.api._push(f"KT.onAuto({json.dumps(status)})")
+
+    def _find(self, now: float, trigger: Trigger) -> None:
+        if self._hwnd and capture.window_state(self._hwnd) != "gone":
+            return
+        if now < self._next_find:
+            return
+        self._next_find = now + self.FIND_EVERY
+        win = pick_window(capture.list_windows(), trigger)
+        self._hwnd, self._title = (win.hwnd, win.title) if win else (0, "")
+
+    def _loop(self) -> None:
+        while self._running:
+            started = time.monotonic()
+            try:
+                self._tick(started)
+            except Exception:
+                pass
+            time.sleep(max(0.01, self.INTERVAL - (time.monotonic() - started)))
+
+    def _tick(self, now: float) -> None:
+        trigger = self.api._trigger
+        if self.paused or not trigger.enabled or not trigger.ready:
+            if self._last_status is None or self._last_status.get("state") != "off":
+                self._status(now, {"state": "off"}, force=True)
+            return
+        self._find(now, trigger)
+        if not self._hwnd:
+            self.detector.reset()
+            self._status(now, {"state": "no-window", "title": trigger.title})
+            return
+        state = capture.window_state(self._hwnd)
+        if state != "ok":
+            self.detector.reset()
+            self._status(now, {"state": state, "title": self._title})
+            return
+        try:
+            live = capture.sample(self._hwnd, trigger.area, (SAMPLE_W, SAMPLE_H))
+        except OSError:
+            self.detector.reset()
+            self._status(now, {"state": "minimized", "title": self._title})
+            return
+        score = similarity(trigger.reference, live)
+        counted = self.detector.update(now, score)
+        if counted:
+            self.api._on_auto_count()
+        self._status(now, {"state": "watching", "title": self._title, "match": round(score * 100),
+                           "armed": self.detector.armed, "counted": counted}, force=counted)
 
 
 def apply_title_bar(window: webview.Window | None, theme: str) -> None:

@@ -18,6 +18,7 @@
   --gold: #d39a1c;
   --gold-soft: rgba(230, 170, 40, 0.20);
   --bad: #c2412d;
+  --ok: #2f8a57;
   --btn: #1b1b1f;
   --btn-text: #ffffff;
   --btn-hover: #34343a;
@@ -37,6 +38,7 @@
   --gold: #f2c14e;
   --gold-soft: rgba(242, 193, 78, 0.16);
   --bad: #f07a66;
+  --ok: #4fbf86;
   --btn: #ececf1;
   --btn-text: #141417;
   --btn-hover: #ffffff;
@@ -176,6 +178,62 @@ main {
 .link:hover { text-decoration: underline; }
 .link.quiet { color: var(--muted); }
 .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+.side .field + .field { padding-top: 16px; border-top: 1px solid var(--line); }
+.side { gap: 16px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
+.row .links { margin: 0; flex: none; }
+.label-row { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; }
+.label-row .label { margin: 0; }
+
+/* switch */
+.switch { position: relative; width: 34px; height: 20px; border-radius: 999px; border: 0; padding: 0; cursor: pointer; background: var(--line-strong); transition: background-color .15s ease; flex: none; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); transition: transform .15s ease; }
+.switch[aria-checked="true"] { background: var(--ok); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+.switch:disabled { opacity: .4; cursor: default; }
+
+/* auto-count status */
+.auto { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.auto .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.auto .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auto .pct { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; flex: none; }
+.auto.ready .dot { background: var(--ok); }
+.auto.seen .dot { background: var(--gold); }
+.auto.warn .dot { background: var(--bad); }
+.auto.flash .dot { box-shadow: 0 0 0 5px var(--gold-soft); }
+.meter { height: 3px; border-radius: 3px; background: var(--line); margin-top: 6px; position: relative; overflow: hidden; }
+.meter i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--muted); border-radius: 3px; transition: width .2s ease; }
+.meter b { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--text); opacity: .5; }
+.meter.ready i { background: var(--ok); }
+.meter.seen i { background: var(--gold); }
+
+/* setup sheet */
+.modal { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; gap: 22px; padding: 16px 22px 14px; }
+.modal[hidden] { display: none; }
+.shot-area { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; background: var(--surface); border-radius: 12px; position: relative; overflow: hidden; }
+.shot { position: relative; cursor: crosshair; touch-action: none; }
+.shot img { display: block; width: 100%; height: 100%; image-rendering: auto; pointer-events: none; }
+.shot .box { position: absolute; border: 2px solid var(--gold); background: rgba(242, 193, 78, .14); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); border-radius: 3px; pointer-events: none; }
+.shot .box[hidden] { display: none; }
+.shot-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 20px; max-width: 260px; }
+.steps { width: 330px; flex: none; display: flex; flex-direction: column; font-size: 12.5px; min-height: 0; }
+.steps h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.steps ol { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 8px; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 20px 1fr; gap: 6px; color: var(--muted); line-height: 1.4; }
+.steps li::before { content: counter(step); width: 18px; height: 18px; border-radius: 50%; background: var(--surface-2); color: var(--text); font-size: 11px; display: grid; place-items: center; font-weight: 600; margin-top: 1px; }
+.steps li b { color: var(--text); font-weight: 500; }
+.steps select { width: 100%; margin-top: 4px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 6px; }
+.mini { margin-top: 4px; border: 0; border-radius: 6px; background: var(--surface-2); padding: 5px 12px; cursor: pointer; font-weight: 500; font-size: 12.5px; }
+.mini:hover { background: var(--line-strong); }
+.live { margin-top: 8px; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.live > span:first-child { width: 92px; flex: none; }
+.live .meter { flex: 1; margin: 0; height: 4px; }
+.live input[type=range] { flex: 1; accent-color: var(--text); }
+.live .val { width: 34px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.actions { margin-top: auto; display: flex; gap: 10px; align-items: center; }
+.actions .primary { flex: 1; padding: 8px; font-size: 13.5px; }
+.actions .primary:disabled { opacity: .35; cursor: default; }
+.err { color: var(--bad); font-size: 12px; min-height: 16px; margin: 4px 0 2px; }
 
 /* footer */
 footer { padding: 0 22px 12px; color: var(--muted); font-size: 11.5px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-height: 28px; }
@@ -237,13 +295,25 @@ footer .link { font-size: 11.5px; }
         <ul class="suggest" id="suggest" role="listbox" hidden></ul>
       </div>
       <div class="field">
-        <p class="label">Hotkey</p>
-        <div class="hotkey" id="hotkey"></div>
-        <div class="links">
-          <button class="link" id="change-key">Change</button>
-          <button class="link quiet" id="clear-key">Remove</button>
+        <p class="label" id="key-label">Hotkey</p>
+        <div class="row">
+          <div class="hotkey" id="hotkey"></div>
+          <div class="links">
+            <button class="link" id="change-key">Change</button>
+            <button class="link quiet" id="clear-key">Remove</button>
+          </div>
         </div>
-        <p class="hint" id="key-hint"></p>
+      </div>
+      <div class="field">
+        <div class="label-row">
+          <p class="label">Auto-count</p>
+          <button class="switch" id="auto-switch" role="switch" aria-checked="false" title="Turn auto-count on or off"></button>
+        </div>
+        <div class="row">
+          <div class="auto" id="auto"><span class="dot"></span><span class="what" id="auto-what">Not set up</span><span class="pct" id="auto-pct"></span></div>
+          <div class="links"><button class="link" id="auto-setup">Set up</button></div>
+        </div>
+        <div class="meter" id="auto-meter" hidden><i id="auto-bar"></i><b id="auto-mark"></b></div>
       </div>
     </section>
   </main>
@@ -252,6 +322,30 @@ footer .link { font-size: 11.5px; }
     <span class="status" id="status"></span>
     <button class="link quiet" id="bug">Report a bug</button>
   </footer>
+</div>
+
+<div class="modal" id="setup" hidden>
+  <div class="shot-area" id="shot-area">
+    <div class="shot" id="shot" hidden><img id="shot-img" alt=""><div class="box" id="box" hidden></div></div>
+    <div class="shot-empty" id="shot-empty">Your game window will show here.</div>
+  </div>
+  <div class="steps">
+    <h2>Set up auto-count</h2>
+    <ol>
+      <li><span>Pick your <b>game window</b>: the emulator, or the app showing your capture card.
+        <select id="win-select"></select></span></li>
+      <li><span>In the game, go to a screen you see <b>once per encounter</b> (a wild battle) or <b>once per reset</b>, then
+        <br><button class="mini" id="snap">Take snapshot</button></span></li>
+      <li><span>Drag a box over something that <b>looks the same every time</b>, like your own Pok&eacute;mon's HP box. Not the wild Pok&eacute;mon.</span></li>
+    </ol>
+    <div class="live"><span>Match needed</span><input type="range" id="thr" min="60" max="95" step="1"><span class="val" id="thr-val"></span></div>
+    <div class="live"><span>Right now</span><div class="meter" id="now-meter"><i id="now-bar"></i><b id="now-mark"></b></div><span class="val" id="now-val">&ndash;</span></div>
+    <p class="err" id="setup-err"></p>
+    <div class="actions">
+      <button class="link quiet" id="setup-cancel">Cancel</button>
+      <button class="primary" id="setup-save" disabled>Save and start</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -282,10 +376,13 @@ const KT = {
     this.setPin(s.on_top);
     this.showHunt(s.hunt, false);
     this.showHotkey(s.hotkey);
-    $("key-hint").textContent = s.hotkeys_supported
+    $("key-label").title = s.hotkeys_supported
       ? "Counts in the background, even while your game has focus."
       : "Global hotkeys need Windows. Use the +1 button.";
+    this.showAuto(s.auto);
+    if (!s.auto_supported) { $("auto-setup").hidden = true; $("auto-what").textContent = "Needs Windows"; }
     this.bind();
+    this.bindSetup();
   },
 
   bind() {
@@ -485,6 +582,167 @@ const KT = {
       if (r.error) this.status(r.error, null, 4000);
     }
   },
+
+  /* ---------- auto-count ---------- */
+  auto: null,
+  showAuto(a) {
+    this.auto = a;
+    $("auto-switch").disabled = !a.ready;
+    $("auto-switch").setAttribute("aria-checked", a.enabled ? "true" : "false");
+    $("auto-setup").textContent = a.ready ? "Change" : "Set up";
+    $("auto-meter").hidden = !(a.ready && a.enabled);
+    $("auto-mark").style.left = a.threshold + "%";
+    if (!a.ready) this.autoLine("", "Not set up", "");
+    else if (!a.enabled) this.autoLine("", "Off · " + this.shortName(a), "");
+  },
+  shortName(a) { return (a.process || a.title || "").replace(/\.exe$/i, ""); },
+  autoLine(cls, text, pct) {
+    $("auto").className = "auto " + cls;
+    $("auto-what").textContent = text;
+    $("auto-pct").textContent = pct;
+  },
+  onAuto(st) {
+    if (!this.auto || !this.auto.enabled) return;
+    const name = this.shortName({ process: this.auto.process, title: st.title || this.auto.title });
+    if (st.state === "watching") {
+      const seen = st.match >= this.auto.threshold;
+      this.autoLine(seen ? "seen" : (st.armed ? "ready" : ""), (seen ? "Seen · " : st.armed ? "Ready · " : "Watching · ") + name, st.match + "%");
+      $("auto-what").title = seen ? "The screen you picked is showing" : st.armed ? "Counts the next time your screen appears" : "Waiting for your screen to go away first";
+      $("auto-bar").style.width = st.match + "%";
+      $("auto-meter").className = "meter " + (seen ? "seen" : st.armed ? "ready" : "");
+      if (st.counted) {
+        const el = $("auto");
+        el.classList.add("flash");
+        setTimeout(() => el.classList.remove("flash"), 400);
+      }
+    } else if (st.state === "minimized") {
+      this.autoLine("warn", name + " is minimized", "");
+      $("auto-bar").style.width = "0";
+    } else if (st.state === "no-window" || st.state === "gone") {
+      this.autoLine("warn", "Open " + name + " to count", "");
+      $("auto-bar").style.width = "0";
+    }
+  },
+  async toggleAuto() {
+    if (!this.auto || !this.auto.ready) return this.openSetup();
+    this.showAuto(await this.api.auto_enable(!this.auto.enabled));
+  },
+
+  /* setup sheet */
+  setup: { area: null, timer: 0, img: null },
+  bindSetup() {
+    $("auto-switch").onclick = () => this.toggleAuto();
+    $("auto-setup").onclick = () => this.openSetup();
+    $("setup-cancel").onclick = () => this.closeSetup(false);
+    $("setup-save").onclick = () => this.saveSetup();
+    $("snap").onclick = () => this.snap();
+    $("win-select").onchange = () => { this.clearShot(); };
+    $("thr").oninput = () => { $("thr-val").textContent = $("thr").value + "%"; $("now-mark").style.left = $("thr").value + "%"; this.showNow(this.setup.now); };
+    const shot = $("shot");
+    let start = null;
+    const rel = (e) => {
+      const r = shot.getBoundingClientRect();
+      return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+    };
+    shot.addEventListener("pointerdown", (e) => { shot.setPointerCapture(e.pointerId); start = rel(e); this.setArea([start[0], start[1], 0, 0]); });
+    shot.addEventListener("pointermove", (e) => {
+      if (!start) return;
+      const [x, y] = rel(e);
+      this.setArea([Math.min(x, start[0]), Math.min(y, start[1]), Math.abs(x - start[0]), Math.abs(y - start[1])]);
+    });
+    shot.addEventListener("pointerup", () => {
+      start = null;
+      const a = this.setup.area;
+      if (!a || a[2] < 0.01 || a[3] < 0.01) { this.setArea(null); return; }
+      this.testArea();
+    });
+    window.addEventListener("resize", () => this.fitShot());
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("setup").hidden) this.closeSetup(false); });
+  },
+  async openSetup() {
+    const r = await this.api.auto_begin();
+    $("setup").hidden = false;
+    $("setup-err").textContent = "";
+    $("thr").value = r.auto.threshold;
+    $("thr-val").textContent = r.auto.threshold + "%";
+    $("now-mark").style.left = r.auto.threshold + "%";
+    const sel = $("win-select");
+    sel.innerHTML = r.windows.length
+      ? r.windows.map((w) => `<option value="${w.hwnd}">${this.esc(w.title)}${w.process ? " — " + this.esc(w.process) : ""}</option>`).join("")
+      : '<option value="">No windows found</option>';
+    const guess = r.current || (r.windows.find((w) => /mgba|melonds|desmume|visualboy|vba|no\$gba|bizhawk|retroarch|citra|azahar|obs|ryujinx|yuzu|dolphin|capture|elgato|projector/i.test(w.title + " " + w.process)) || {}).hwnd;
+    if (guess) sel.value = String(guess);
+    this.clearShot();
+    if (r.auto.ready && r.current) this.setup.pendingArea = r.auto.area;
+  },
+  async closeSetup(saved) {
+    clearInterval(this.setup.timer);
+    $("setup").hidden = true;
+    if (!saved) this.showAuto(await this.api.auto_end());
+  },
+  clearShot() {
+    clearInterval(this.setup.timer);
+    $("shot").hidden = true;
+    $("shot-empty").hidden = false;
+    $("shot-empty").textContent = "Take a snapshot to see your game window here.";
+    this.showNow(null);
+    this.setArea(null);
+  },
+  async snap() {
+    const hwnd = Number($("win-select").value);
+    if (!hwnd) return;
+    $("setup-err").textContent = "";
+    const r = await this.api.auto_snapshot(hwnd);
+    if (!r.ok) { $("setup-err").textContent = r.error; return; }
+    this.setup.img = r;
+    $("shot-img").src = r.image;
+    $("shot").hidden = false;
+    $("shot-empty").hidden = true;
+    this.fitShot();
+    this.setArea(this.setup.pendingArea || null);
+    this.setup.pendingArea = null;
+    if (this.setup.area) this.testArea();
+  },
+  fitShot() {
+    const img = this.setup.img;
+    if (!img || $("setup").hidden) return;
+    const box = $("shot-area").getBoundingClientRect();
+    const scale = Math.min((box.width - 16) / img.width, (box.height - 16) / img.height, 3);
+    $("shot").style.width = Math.round(img.width * scale) + "px";
+    $("shot").style.height = Math.round(img.height * scale) + "px";
+  },
+  setArea(a) {
+    this.setup.area = a;
+    const box = $("box");
+    box.hidden = !a;
+    if (a) Object.assign(box.style, { left: a[0] * 100 + "%", top: a[1] * 100 + "%", width: a[2] * 100 + "%", height: a[3] * 100 + "%" });
+    $("setup-save").disabled = !(a && a[2] >= 0.01 && a[3] >= 0.01);
+    if (!a) { clearInterval(this.setup.timer); this.showNow(null); }
+  },
+  testArea() {
+    clearInterval(this.setup.timer);
+    const tick = async () => {
+      if (!this.setup.area || $("setup").hidden) return;
+      const r = await this.api.auto_test(this.setup.area);
+      this.showNow(r.ok ? r.match : null);
+    };
+    tick();
+    this.setup.timer = setInterval(tick, 500);
+  },
+  showNow(m) {
+    this.setup.now = m;
+    $("now-val").textContent = m == null ? "–" : m + "%";
+    $("now-bar").style.width = (m || 0) + "%";
+    $("now-meter").className = "meter " + (m != null && m >= Number($("thr").value) ? "seen" : "");
+  },
+  async saveSetup() {
+    const r = await this.api.auto_save(this.setup.area, Number($("thr").value));
+    if (!r.ok) { $("setup-err").textContent = r.error; return; }
+    this.showAuto(r.auto);
+    this.closeSetup(true);
+    this.status("Auto-count is on. It counts the next time that screen appears.", null, 5000);
+  },
+  esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); },
 
   /* ---------- chrome ---------- */
   setTheme(theme, save) {

@@ -254,6 +254,7 @@ class State:
     hotkey: str = ""
     theme: str | None = None
     on_top: bool = False
+    auto: dict = field(default_factory=dict)  # autocount.Trigger.to_dict()
 
     @property
     def hunt(self) -> Hunt:
@@ -268,6 +269,7 @@ class State:
             "hotkey": self.hotkey,
             "theme": self.theme,
             "on_top": self.on_top,
+            "auto": self.auto,
             "active": self.active,
             "hunts": [h.__dict__.copy() for h in self.hunts],
         }
@@ -284,6 +286,7 @@ class State:
             hotkey="",
             theme=theme if theme in ("light", "dark") else None,
             on_top=bool(data.get("on_top", False)),
+            auto=data.get("auto") if isinstance(data.get("auto"), dict) else {},
         )
         try:
             binding = parse_binding(str(data.get("hotkey") or ""))
