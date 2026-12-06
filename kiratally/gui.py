@@ -22,7 +22,7 @@ import webview
 from . import APP_VERSION, ISSUES_URL, capture, hotkeys
 from .window import Shape
 from .autocount import MIN_CONTRAST, SAMPLE_H, SAMPLE_W, Detector, Trigger, contrast, pick_window, shifted_similarity, similarity
-from .core import Binding, Find, Hunt, Pokedex, State, Store, parse_binding, resource_path
+from .core import SPRITE_STYLES, Binding, Find, Hunt, Pokedex, State, Store, parse_binding, resource_path
 
 WINDOW_BG = {"light": "#FFFFFF", "dark": "#141417"}
 
@@ -79,7 +79,7 @@ class Api:
             "odds": hunt.odds,
             "seconds": round(hunt.seconds),
             "session_seconds": round(time.monotonic() - self._session_started) if self._session_started else 0,
-            "sprite": _data_uri(self._dex.sprite_path(hunt.dex)),
+            "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._state.sprite_style)),
         }
 
     def _hotkey_ui(self) -> dict | None:
@@ -147,6 +147,7 @@ class Api:
             "auto": self._auto_ui(),
             "auto_supported": capture.SUPPORTED,
             "focus": self._state.focus,
+            "sprite_style": self._state.sprite_style,
             "finds": len(self._state.finds),
         }
 
@@ -154,10 +155,18 @@ class Api:
         """Small sprites for the search list, as data URIs keyed by Dex number."""
         out = {}
         for dex in list(dexes)[:80]:
-            uri = _data_uri(self._dex.sprite_path(int(dex)))
+            uri = _data_uri(self._dex.sprite_path(int(dex), self._state.sprite_style))
             if uri:
                 out[str(int(dex))] = uri
         return out
+
+    def set_sprite_style(self, style: str) -> dict:
+        """auto (each Pokemon's own era), gen3 (Emerald), gen4 (Platinum) or gen5 (Black/White)."""
+        with self._lock:
+            if style in SPRITE_STYLES:
+                self._state.sprite_style = style
+                self._save()
+            return {**self._hunt_ui(), "sprite_style": self._state.sprite_style}
 
     def set_pokemon(self, dex: int) -> dict:
         with self._lock:
@@ -206,7 +215,7 @@ class Api:
             return {
                 "name": mon.name if mon else f"#{hunt.dex}", "dex": hunt.dex, "count": hunt.count,
                 "seconds": round(hunt.seconds), "odds": hunt.odds, "finds": len(self._state.finds),
-                "sprite": _data_uri(self._dex.sprite_path(hunt.dex)), "auto": self._auto_ui(),
+                "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._state.sprite_style)), "auto": self._auto_ui(),
             }
 
     def new_hunt(self) -> dict:

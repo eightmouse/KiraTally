@@ -42,43 +42,54 @@ def data_dir() -> Path:
 
 # ---------------------------------------------------------------- Pokedex
 
-SPECIAL_NAMES = {
-    "nidoran-f": "Nidoran♀",
-    "nidoran-m": "Nidoran♂",
-    "mr-mime": "Mr. Mime",
-    "farfetchd": "Farfetch’d",
-    "ho-oh": "Ho-Oh",
-    "porygon2": "Porygon2",
-    "deoxys-normal": "Deoxys",
-}
+# Shiny sprite sets in assets/: each covers #1 up to its last Pokemon.
+SPRITE_SETS = {"gen3": 386, "gen4": 493, "gen5": 649}  # Emerald, Platinum, Black/White
+SPRITE_STYLES = ("auto", *SPRITE_SETS)
+GENERATION_ENDS = (151, 251, 386, 493, 649)
 
 
-def display_name(key: str) -> str:
-    if key in SPECIAL_NAMES:
-        return SPECIAL_NAMES[key]
-    return " ".join(part.capitalize() for part in key.replace("-", " ").split())
+def generation(dex: int) -> int:
+    for gen, last in enumerate(GENERATION_ENDS, start=1):
+        if dex <= last:
+            return gen
+    return len(GENERATION_ENDS) + 1
+
+
+def native_style(dex: int) -> str:
+    """The sprite set of the Pokemon's own era (Gen 1-3 use the Gen 3 look)."""
+    return f"gen{max(3, generation(dex))}"
 
 
 @dataclass(frozen=True)
 class Pokemon:
     dex: int
-    key: str
     name: str
+
+    @property
+    def generation(self) -> int:
+        return generation(self.dex)
 
 
 class Pokedex:
-    def __init__(self, keys: list[str]) -> None:
-        self.entries = [Pokemon(i, k, display_name(k)) for i, k in enumerate(keys, start=1) if k]
+    def __init__(self, entries: list[Pokemon]) -> None:
+        self.entries = sorted(entries, key=lambda p: p.dex)
         self.by_dex = {p.dex: p for p in self.entries}
 
     @classmethod
-    def load(cls, folder: Path | None = None) -> "Pokedex":
-        folder = folder or resource_path("gen3")
+    def load(cls, path: Path | None = None) -> "Pokedex":
         try:
-            keys = json.loads((folder / "gen3_names.json").read_text(encoding="utf-8"))
+            data = json.loads((path or resource_path("pokedex.json")).read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            keys = []
-        return cls([str(k) for k in keys if isinstance(k, str)])
+            data = []
+        entries = []
+        for item in data if isinstance(data, list) else []:
+            try:
+                dex, name = int(item["dex"]), str(item["name"]).strip()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if dex >= 1 and name:
+                entries.append(Pokemon(dex, name))
+        return cls(entries)
 
     @property
     def max_dex(self) -> int:
@@ -87,9 +98,19 @@ class Pokedex:
     def get(self, dex: int) -> Pokemon | None:
         return self.by_dex.get(int(dex))
 
-    def sprite_path(self, dex: int, folder: Path | None = None) -> Path | None:
-        path = (folder or resource_path("gen3")) / f"{int(dex)}_shiny.png"
-        return path if path.is_file() else None
+    def sprite_path(self, dex: int, style: str = "auto", root: Path | None = None) -> Path | None:
+        """The shiny sprite in the chosen style, or the Pokemon's own era's
+        style when the chosen set doesn't have it (e.g. Gen 3 style for #400)."""
+        dex = int(dex)
+        root = root or resource_path()
+        order = [style] if style in SPRITE_SETS else []
+        order += [native_style(dex), "gen5", "gen4", "gen3"]
+        for key in order:
+            if dex <= SPRITE_SETS.get(key, 0):
+                path = root / key / f"{dex}_shiny.png"
+                if path.is_file():
+                    return path
+        return None
 
 
 # ---------------------------------------------------------------- hotkeys
@@ -303,6 +324,7 @@ class State:
     focus: bool = False  # compact window
     width: int = 960  # window width (design px) in each mode
     focus_width: int = 480
+    sprite_style: str = "auto"
 
     @property
     def hunt(self) -> Hunt:
@@ -322,6 +344,7 @@ class State:
             "focus": self.focus,
             "width": self.width,
             "focus_width": self.focus_width,
+            "sprite_style": self.sprite_style,
             "active": self.active,
             "hunts": [h.__dict__.copy() for h in self.hunts],
         }
@@ -343,6 +366,7 @@ class State:
             focus=bool(data.get("focus", False)),
             width=_num(data.get("width", 960), 960, 640, 3840),
             focus_width=_num(data.get("focus_width", 480), 480, 320, 1920),
+            sprite_style=data.get("sprite_style") if data.get("sprite_style") in SPRITE_STYLES else "auto",
         )
         try:
             binding = parse_binding(str(data.get("hotkey") or ""))

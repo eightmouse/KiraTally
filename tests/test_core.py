@@ -15,7 +15,7 @@ from kiratally.core import (  # noqa: E402
     Store,
     binding_from_pad_mask,
     chance_by_now,
-    display_name,
+    generation,
     keyboard_binding,
     parse_binding,
 )
@@ -25,20 +25,41 @@ class PokedexTests(unittest.TestCase):
     def setUp(self):
         self.dex = Pokedex.load()
 
-    def test_full_gen3_list(self):
-        self.assertEqual(len(self.dex.entries), 386)
-        self.assertEqual(self.dex.max_dex, 386)
+    def test_gen_1_to_5(self):
+        self.assertEqual(len(self.dex.entries), 649)
+        self.assertEqual([p.dex for p in self.dex.entries], list(range(1, 650)))
         self.assertEqual(self.dex.get(25).name, "Pikachu")
+        self.assertEqual(self.dex.get(387).name, "Turtwig")
+        self.assertEqual(self.dex.get(649).name, "Genesect")
 
     def test_special_names(self):
-        self.assertEqual(display_name("mr-mime"), "Mr. Mime")
-        self.assertEqual(display_name("nidoran-f"), "Nidoran♀")
-        self.assertEqual(display_name("ho-oh"), "Ho-Oh")
-        self.assertEqual(display_name("deoxys-normal"), "Deoxys")
+        self.assertEqual(self.dex.get(122).name, "Mr. Mime")
+        self.assertEqual(self.dex.get(29).name, "Nidoran♀")
+        self.assertEqual(self.dex.get(250).name, "Ho-Oh")
+        self.assertEqual(self.dex.get(439).name, "Mime Jr.")
+        self.assertEqual(self.dex.get(474).name, "Porygon-Z")
 
-    def test_every_entry_has_a_sprite(self):
-        missing = [p.dex for p in self.dex.entries if self.dex.sprite_path(p.dex) is None]
-        self.assertEqual(missing, [])
+    def test_generation(self):
+        self.assertEqual([generation(d) for d in (1, 151, 152, 386, 387, 493, 494, 649)], [1, 1, 2, 3, 4, 4, 5, 5])
+
+    def test_every_pokemon_has_a_sprite_in_every_style(self):
+        for style in ("auto", "gen3", "gen4", "gen5"):
+            missing = [p.dex for p in self.dex.entries if self.dex.sprite_path(p.dex, style) is None]
+            self.assertEqual(missing, [], style)
+
+    def test_style_choice_and_fallback(self):
+        def folder(dex, style):
+            return self.dex.sprite_path(dex, style).parent.name
+        self.assertEqual(folder(25, "auto"), "gen3")
+        self.assertEqual(folder(445, "auto"), "gen4")
+        self.assertEqual(folder(643, "auto"), "gen5")
+        self.assertEqual(folder(25, "gen4"), "gen4")
+        self.assertEqual(folder(25, "gen5"), "gen5")
+        self.assertEqual(folder(445, "gen3"), "gen4", "no Gen 3 sprite: its own era instead")
+        self.assertEqual(folder(643, "gen4"), "gen5")
+
+    def test_bad_style_is_auto(self):
+        self.assertEqual(State.from_dict({"hunts": [], "sprite_style": "gen9"}).sprite_style, "auto")
 
 
 class BindingTests(unittest.TestCase):

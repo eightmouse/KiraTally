@@ -196,7 +196,13 @@ button { font: inherit; color: inherit; }
 .search svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
 .search input::placeholder { color: var(--muted); }
-.suggest { position: relative; list-style: none; margin: 6px 0 0; padding: 0; height: 292px; overflow-y: auto; overscroll-behavior: contain; }
+.seg { display: flex; align-items: center; gap: 2px; margin: 8px 2px 2px; padding: 3px; border-radius: 10px; background: var(--card-2); }
+.seg > span { color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 0 8px 0 6px; text-transform: uppercase; letter-spacing: .3px; }
+.seg button { flex: 1; border: 0; background: transparent; border-radius: 7px; padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+  transition: background-color .2s var(--ease), color .2s var(--ease), box-shadow .2s; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.suggest { position: relative; list-style: none; margin: 6px 0 0; padding: 0; height: 270px; overflow-y: auto; overscroll-behavior: contain; }
 .suggest li { display: flex; gap: 8px; align-items: center; height: 38px; padding: 0 10px 0 4px; border-radius: 8px; cursor: pointer; }
 .suggest li img { width: 34px; height: 34px; image-rendering: pixelated; flex: none; }
 .suggest li .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
@@ -385,6 +391,13 @@ button.stat:hover .edit { opacity: 1; }
           <div class="search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input id="search" type="text" spellcheck="false" autocomplete="off" placeholder="Name or Dex number">
+          </div>
+          <div class="seg" id="style-seg">
+            <span>Sprites</span>
+            <button data-s="auto" title="Each Pokémon in its own era's style">Auto</button>
+            <button data-s="gen3" title="Emerald style (Gen 1–3 Pokémon)">Gen 3</button>
+            <button data-s="gen4" title="Platinum style (up to #493)">Gen 4</button>
+            <button data-s="gen5" title="Black/White style (all)">Gen 5</button>
           </div>
           <ul class="suggest" id="suggest" role="listbox"></ul>
         </div>
@@ -576,6 +589,7 @@ const KT = {
     if (!s.auto_supported) { $("auto-setup").hidden = true; $("auto-what").textContent = "Needs Windows"; }
     this.setFocus(s.focus, false);
     this.showCase(s.finds);
+    this.showStyle(s.sprite_style || "auto");
     this.bind();
     this.bindSetup();
     this.fit();
@@ -632,6 +646,8 @@ const KT = {
       if (i !== this.active) this.highlight(i);
     });
     $("suggest").addEventListener("click", (e) => { const li = e.target.closest("li[data-dex]"); if (li) this.choose(Number(li.dataset.dex)); });
+
+    $("style-seg").onclick = (e) => { const b = e.target.closest("[data-s]"); if (b) this.setStyle(b.dataset.s); };
 
     // odds
     $("odds-btn").onclick = (e) => { e.stopPropagation(); this.toggleOdds(); };
@@ -808,6 +824,21 @@ const KT = {
       }, 30);
     }, { root: $("suggest"), rootMargin: "120px 0px" });
     $("suggest").querySelectorAll("li[data-dex]").forEach((li) => { if (!this.thumbs[li.dataset.dex]) this.observer.observe(li); });
+  },
+
+  showStyle(style) {
+    this.style = style;
+    $("style-seg").querySelectorAll("[data-s]").forEach((b) => b.classList.toggle("on", b.dataset.s === style));
+  },
+  async setStyle(style) {
+    if (style === this.style) return;
+    this.showStyle(style);
+    const r = await this.api.set_sprite_style(style);
+    this.thumbs = {};
+    this.showHunt(r, true);
+    const keep = $("suggest").scrollTop;
+    this.search($("search").value);
+    $("suggest").scrollTop = keep;
   },
 
   /* ---------- odds ---------- */

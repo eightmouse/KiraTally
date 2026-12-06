@@ -12,7 +12,7 @@ Your count is saved after every encounter, and you can always fix it by hand.
 ![KiraTally hunting a shiny Rayquaza](docs/screenshot.png)
 
 > [!NOTE]
-> **2.1.0** is the current version: **auto-count**, a redesigned 16:9 window, **focus mode** for streams, and a **Found it!** celebration. See [What's New](#whats-new).
+> **2.1.0** is the current version: **auto-count**, **Gen 4 and 5** Pokémon, a redesigned 16:9 window, **focus mode** for streams, and a **Found it!** celebration. See [What's New](#whats-new).
 
 ## Features
 - **Auto-count:** show KiraTally one screen that appears once per encounter (your HP box in battle, say), and it counts each encounter once. It works with any emulator or capture-card window, even behind other windows.
@@ -23,12 +23,12 @@ Your count is saved after every encounter, and you can always fix it by hand.
 - **Odds, chance and pace:** pick your odds (Gen 2–5, Gen 6+, Shiny Charm, Masuda or custom) and see your chance by now, encounters per hour and time spent hunting.
 - **Global hotkey:** keyboard keys, combos like `Ctrl + R`, or controller buttons like `LB + RB` (XInput: Xbox and most PC pads, triggers included). It works while your game has focus.
 - **Press to set:** click *Set hotkey* and press what you want. No key names to type.
-- **Shiny sprite of your target:** search by name or Dex number.
+- **Shiny sprite of your target:** search 649 Pokémon by name or Dex number, and pick the sprite style that matches your game.
 - **Undo** for mistakes and resets, and a count of what you added this session.
 - **16:9 and resizable:** the window keeps its shape and scales smoothly, with keep-on-top and a light or dark theme.
 - **One file:** `KiraTally.exe`, nothing to install. Your data stays on your PC.
 
-Currently covers the Gen 3 Pokédex (#001–#386). The full National Dex is coming next.
+Covers Gen 1–5 (#001–#649), with shiny sprites in the style of the game you're playing: Emerald (Gen 3), Platinum (Gen 4) or Black/White (Gen 5). Gen 6+ is coming.
 
 ## Download
 Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/releases) and run it. Requires Windows 10/11 (it uses the Edge WebView2 runtime built into Windows).
@@ -48,7 +48,7 @@ Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/rele
 - If it misses or double-counts, set it up again on a different part of the screen, or adjust *Match needed*.
 
 ## What's New
-**2.1.0:** auto-count (KiraTally watches your game window and counts each encounter once), a redesigned 16:9 window with smooth animations, focus mode for streams, a Found it! celebration, and odds, chance and pace. [Notes](docs/RELEASE_NOTES_2.1.0.md)
+**2.1.0:** auto-count (KiraTally watches your game window and counts each encounter once), Gen 4 and 5 Pokémon with Gen 3/4/5 sprite styles, a redesigned 16:9 window with smooth animations, focus mode for streams, a Found it! celebration, and odds, chance and pace. [Notes](docs/RELEASE_NOTES_2.1.0.md)
 
 **2.0.0:** rebuilt with a horizontal layout, press-to-set hotkeys, LT/RT triggers, more keys, search as you type, undo instead of a reset prompt, session count, keep on top, light/dark theme and a single exe. [Notes](docs/RELEASE_NOTES_2.0.0.md)
 
@@ -75,6 +75,11 @@ python -m unittest discover -s tests
 - `kiratally/window.py`: keeps the window 16:9 while resizing, and the smooth resize for focus mode.
 - `kiratally/gui.py`: the pywebview window and the API the page calls.
 - `assets/ui/index.html`: the interface.
-- `assets/gen3/`: shiny sprites and names.
+- `assets/pokedex.json`: names, #1–649.
+- `assets/gen3/`, `assets/gen4/`, `assets/gen5/`: shiny sprites in Emerald, Platinum and Black/White style.
+- `tools/fetch_sprites.py`: downloads and checks the names and Gen 4/5 sprites from PokeAPI (developers only; the app never downloads).
 
 Data is saved in `%APPDATA%\KiraTally\data.json`.
+
+## Credits
+Sprites and names come from [PokeAPI](https://github.com/PokeAPI). Pokémon and its sprites are © Nintendo / Creatures Inc. / GAME FREAK inc. KiraTally is a fan project and isn't affiliated with them.

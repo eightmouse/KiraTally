@@ -1,6 +1,6 @@
 # KiraTally 2.1.0
 
-**KiraTally now counts for you, and has a whole new look.** Point it at your game window once, and it counts every encounter or reset by itself while you play. It works with any emulator, and with consoles shown on your PC through a capture card. Your hotkey still works alongside it, and `+1`/`−` fix the count by hand.
+**KiraTally now counts for you, covers Gen 1–5, and has a whole new look.** Point it at your game window once, and it counts every encounter or reset by itself while you play. It works with any emulator, and with consoles shown on your PC through a capture card. Your hotkey still works alongside it, and `+1`/`−` fix the count by hand.
 
 ## Auto-count
 Set it up in about 30 seconds: **Auto-count → Set up**.
@@ -14,6 +14,10 @@ From then on, each encounter counts once.
 - **Your game window can be behind other windows,** just not minimized.
 - **Live status:** *Ready* (waiting for the next encounter), *Seen*, *Waiting for the battle to end*, and how closely it matches right now. *Match needed* (default 80%) sets how close the match must be.
 - If the game window is closed, it says so and picks the game up again when you reopen it.
+
+## Gen 4 and 5
+- **649 Pokémon:** everything from Bulbasaur to Genesect, with shiny sprites for all of them.
+- **Sprite style to match your game:** in the Pokémon picker, choose *Auto* (each Pokémon in its own era's style), *Gen 3* (Emerald), *Gen 4* (Platinum) or *Gen 5* (Black/White). A Pokémon newer than the chosen style shows in its own era's style.
 
 ## A new look
 - **Redesigned window** with everything in one glance: your target and the count in a big card, your odds and pace beside it, and how you're counting below.
