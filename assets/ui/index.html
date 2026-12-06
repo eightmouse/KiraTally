@@ -538,7 +538,7 @@ button.stat:hover .edit { opacity: 1; }
     <div class="burst" id="burst"></div>
     <div class="found-inner">
       <img class="fsprite" id="found-sprite" alt="">
-      <h1>Found it!</h1>
+      <h1 id="found-title">Found it!</h1>
       <p id="found-text"></p>
       <div class="fbtns">
         <button class="primary" id="found-new">Start a new hunt</button>
@@ -622,7 +622,7 @@ const KT = {
     $("clear-key").onclick = () => { this.api.clear_hotkey(); this.showHotkey(null); };
     $("bug").onclick = () => this.api.report_bug();
     $("found-btn").onclick = $("ffound").onclick = () => this.found();
-    $("found-new").onclick = () => this.newHunt();
+    $("found-new").onclick = () => (this.spotted ? this.found() : this.newHunt());
     $("found-keep").onclick = () => this.closeFound();
 
     // Pokémon picker
@@ -916,7 +916,10 @@ const KT = {
         : st.armed ? ["ready", "Ready", "Counts the next time your screen appears"]
         : st.leaving ? ["seen", "Waiting for the battle to end", "Counted. It arms again once you leave this screen"]
         : ["", "Watching", "Waiting for your screen to go away first"];
-      this.autoLine(cls, `${word} · ${name}`, st.match + "%", tip);
+      const mon = this.hunt ? this.hunt.name : "";
+      if (st.species === "normal") this.autoLine("seen", `${mon} spotted · not shiny`, st.match + "%", "Your Pokémon is on screen in its normal colours");
+      else if (st.species === "shiny") this.autoLine("seen", `${mon} looks shiny!`, st.match + "%", "Checking again to be sure");
+      else this.autoLine(cls, `${word} · ${name}`, st.match + "%", tip);
       $("auto-bar").style.width = st.match + "%";
       $("auto-meter").className = "meter " + (seen ? "seen" : st.armed ? "ready" : "");
     } else if (st.state === "minimized") {
@@ -1050,8 +1053,32 @@ const KT = {
   },
 
   /* ---------- found! ---------- */
+  /* KiraTally saw the hunted Pokémon's shiny colours: ask before saving it. */
+  shinySpotted(info) {
+    this.showAuto(info.auto);
+    this.autoWasOn = true;
+    this.spotted = true;
+    $("found-title").textContent = "Shiny spotted!";
+    $("found-sprite").src = info.sprite;
+    $("found-text").innerHTML = `Looks like a shiny <b>${esc(info.name)}</b> on encounter <b>${fmt(info.count)}</b>.<br>Check your game: is it?`;
+    $("found-new").textContent = "Yes, it's shiny!";
+    $("found-keep").textContent = "No, keep counting";
+    this.burst();
+    $("found").hidden = false;
+  },
+  burst() {
+    $("burst").innerHTML = Array.from({ length: 34 }, (_, i) => {
+      const a = (i / 34) * Math.PI * 2 + Math.random() * 0.3;
+      const d = 140 + Math.random() * 300;
+      return `<i style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px;--s:${8 + Math.random() * 16}px;--r:${Math.round(Math.random() * 360)}deg;--d:${(Math.random() * 0.35).toFixed(2)}s">${STAR}</i>`;
+    }).join("");
+  },
   async found() {
-    this.autoWasOn = !!(this.auto && this.auto.enabled);
+    this.spotted = false;
+    $("found-title").textContent = "Found it!";
+    $("found-new").textContent = "Start a new hunt";
+    $("found-keep").textContent = "Keep counting";
+    this.autoWasOn = this.autoWasOn || !!(this.auto && this.auto.enabled);
     const r = await this.api.found();
     this.showAuto(r.auto);
     this.showCase(r.finds);
@@ -1060,19 +1087,15 @@ const KT = {
     const ratio = r.count / r.odds;
     const luck = r.count ? (ratio < 1 ? `Lucky: ${pct(1 - Math.pow(1 - 1 / r.odds, r.count))} of hunters would have it by now.` : `${ratio.toFixed(1)}× the odds. Worth every encounter.`) : "";
     $("found-text").innerHTML = `Shiny <b>${esc(r.name)}</b> after <b>${fmt(r.count)}</b> encounters${time}.<br>${luck}`;
-    const burst = $("burst");
-    burst.innerHTML = Array.from({ length: 34 }, (_, i) => {
-      const a = (i / 34) * Math.PI * 2 + Math.random() * 0.3;
-      const d = 140 + Math.random() * 300;
-      return `<i style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px;--s:${8 + Math.random() * 16}px;--r:${Math.round(Math.random() * 360)}deg;--d:${(Math.random() * 0.35).toFixed(2)}s">${STAR}</i>`;
-    }).join("");
     $("found").hidden = false;
+    this.burst();
   },
   showCase(n) {
     $("case").innerHTML = STAR + (n ? `<span><b>${fmt(n)}</b> ${n === 1 ? "shiny" : "shinies"} found with KiraTally</span>` : "<span>Your shinies will be counted here</span>");
   },
   async closeFound(keep = true) {
     $("found").hidden = true;
+    this.spotted = false;
     if (keep && this.autoWasOn) this.showAuto(await this.api.auto_enable(true));
     this.autoWasOn = false;
   },

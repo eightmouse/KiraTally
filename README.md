@@ -12,13 +12,14 @@ Your count is saved after every encounter, and you can always fix it by hand.
 ![KiraTally hunting a shiny Rayquaza](docs/screenshot.png)
 
 > [!NOTE]
-> **2.1.0** is the current version: **auto-count**, **Gen 4 and 5** Pokémon, a redesigned 16:9 window, **focus mode** for streams, and a **Found it!** celebration. See [What's New](#whats-new).
+> **2.1.0** is the current version: **auto-count** that also **spots your shiny**, **Gen 4 and 5** Pokémon, a redesigned 16:9 window, **focus mode** for streams, and a **Found it!** celebration. See [What's New](#whats-new).
 
 ## Features
 - **Auto-count:** show KiraTally one screen that appears once per encounter (your HP box in battle, say), and it counts each encounter once. It works with any emulator or capture-card window, even behind other windows.
 - **Focus mode:** a small window with just your target, the count and your chance. Use it beside your game or as a stream widget.
 
   ![Focus mode](docs/focus.png)
+- **Spots your shiny:** while auto-count watches, KiraTally recognises the Pokémon you're hunting by its colours, on either side of the battle (your starter, or a wild one), and tells you when it's the shiny. You confirm, so a false alarm never lands in your finds.
 - **Found it!** celebrates your shiny with the encounters and time it took, then starts a new hunt.
 - **Odds, chance and pace:** pick your odds (Gen 2–5, Gen 6+, Shiny Charm, Masuda or custom) and see your chance by now, encounters per hour and time spent hunting.
 - **Global hotkey:** keyboard keys, combos like `Ctrl + R`, or controller buttons like `LB + RB` (XInput: Xbox and most PC pads, triggers included). It works while your game has focus.
@@ -42,7 +43,7 @@ Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/rele
 
 ### Auto-count tips
 - Pick something that's on screen **in every battle** and never outside one. Each battle counts once, even if you fight a few turns: KiraTally waits until you've left the battle before it can count again.
-- For **soft resets**, use a screen you pass once per reset, like the title screen or the *Continue* menu.
+- For **soft resets** (starters, legendaries), box your HP box in the battle. KiraTally also counts each reset by spotting the Pokémon itself, so resetting quickly still counts.
 - The game window may be **behind** other windows, just not minimized.
 - **Capture card:** pick the app that shows the console (OBS projector, the capture card's own app, ...).
 - If it misses or double-counts, set it up again on a different part of the screen, or adjust *Match needed*.
@@ -72,6 +73,8 @@ python -m unittest discover -s tests
 - `kiratally/hotkeys.py`: Windows keyboard and XInput controller polling.
 - `kiratally/capture.py`: lists windows and reads a game window's picture (Windows' own PrintWindow, no extra packages).
 - `kiratally/autocount.py`: compares the picked area with the saved one and counts once per encounter (fully tested).
+- `kiratally/shiny.py`: spots the hunted Pokémon and its shiny colours on screen (fully tested).
+- `assets/palettes.json`: each Pokémon's normal-only and shiny-only colours per sprite set, built by `tools/fetch_sprites.py --palettes`.
 - `kiratally/window.py`: keeps the window 16:9 while resizing, and the smooth resize for focus mode.
 - `kiratally/gui.py`: the pywebview window and the API the page calls.
 - `assets/ui/index.html`: the interface.

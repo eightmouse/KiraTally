@@ -20,6 +20,7 @@ from urllib.parse import urlencode
 import webview
 
 from . import APP_VERSION, ISSUES_URL, capture, hotkeys
+from .shiny import Palettes, colours, judge, present
 from .window import Shape
 from .autocount import MIN_CONTRAST, SAMPLE_H, SAMPLE_W, Detector, Trigger, contrast, pick_window, shifted_similarity, similarity
 from .core import SPRITE_STYLES, Binding, Find, Hunt, Pokedex, State, Store, parse_binding, resource_path
@@ -44,6 +45,7 @@ class Api:
         self._store = Store()
         self._state: State = self._store.load()
         self._dex = Pokedex.load()
+        self._palettes = Palettes.load()
         self._before_reset: int | None = None
         self._session = 0
         self._typing = False
@@ -302,7 +304,8 @@ class Api:
     def _auto_ui(self) -> dict:
         t = self._trigger
         return {"ready": t.ready, "enabled": t.enabled, "title": t.title, "process": t.process,
-                "threshold": t.threshold, "area": list(t.area)}
+                "threshold": t.threshold, "area": list(t.area),
+                "shiny_check": self._palettes.can_check(self._state.hunt.dex)}
 
     def _save_trigger(self) -> None:
         with self._lock:
@@ -375,6 +378,7 @@ class Api:
             with self._grab_lock:
                 reference = grab.scaled(*area_t, SAMPLE_W, SAMPLE_H)
                 scene = grab.scaled(0, 0, 1, 1, SAMPLE_W, SAMPLE_H)
+                full = grab.scaled(0, 0, 1, 1, grab.width, grab.height)
         except OSError:
             return {"ok": False, "error": "Couldn't read the snapshot. Take it again."}
         if contrast(reference) < MIN_CONTRAST:
@@ -384,6 +388,7 @@ class Api:
             process=win.process, title=win.title, area=area_t, reference=reference,
             threshold=min(99, max(50, int(threshold))), enabled=True,
             scene=scene if contrast(scene) >= MIN_CONTRAST else b"",
+            background=tuple(sorted((r << 10) | (g << 5) | b for r, g, b in present(colours(full)))),
         )
         self._save_trigger()
         self._drop_setup_grab()
@@ -413,6 +418,20 @@ class Api:
         if self._setup_grab is not None:
             self._setup_grab.close()
             self._setup_grab = None
+
+    def _on_shiny(self) -> None:
+        """The watcher saw the hunted Pokemon's shiny colours: stop counting
+        and let the person confirm it (nothing is saved as found yet)."""
+        with self._lock:
+            hunt = self._state.hunt
+            if self._trigger.enabled:
+                self._trigger.enabled = False
+                self._save_trigger()
+            mon = self._dex.get(hunt.dex)
+            info = {"name": mon.name if mon else f"#{hunt.dex}", "dex": hunt.dex, "count": hunt.count,
+                    "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._state.sprite_style)),
+                    "auto": self._auto_ui()}
+        self._push(f"KT.shinySpotted({json.dumps(info)})")
 
     def _on_auto_count(self) -> None:
         result = self._change(+1)
@@ -473,6 +492,9 @@ class AutoWatcher:
     INTERVAL = 0.1
     STATUS_EVERY = 0.3
     FIND_EVERY = 2.0
+    SPECIES_EVERY = 0.5  # full-frame colour check for the hunted Pokemon
+    SPECIES_HOLD = 0.7  # a sighting counts as "showing" this long
+    BATTLE_SCENE = 0.35  # whole window at least this close to the snapshot
 
     def __init__(self, api: Api) -> None:
         self.api = api
@@ -484,6 +506,13 @@ class AutoWatcher:
         self._next_find = 0.0
         self._next_status = 0.0
         self._last_status = None
+        self._next_species = 0.0
+        self._species = "absent"
+        self._species_until = 0.0
+        self._shiny_hits = 0
+        self._shiny_fired = False
+        self._looks_dex = 0
+        self._looks: list = []
 
     def start(self) -> None:
         if self._running or not capture.SUPPORTED:
@@ -499,6 +528,9 @@ class AutoWatcher:
         self.detector = Detector(threshold=self.api._trigger.threshold / 100)
         self._hwnd = 0
         self._next_find = 0.0
+        self._shiny_hits = 0
+        self._shiny_fired = True  # quiet until the current battle has been left
+        self._species_until = 0.0
         self.paused = False
 
     def _status(self, now: float, status: dict, force: bool = False) -> None:
@@ -542,20 +574,50 @@ class AutoWatcher:
             self.detector.reset()
             self._status(now, {"state": state, "title": self._title})
             return
+        dex = self.api._state.hunt.dex
+        if dex != self._looks_dex:
+            self._looks_dex, self._looks = dex, self.api._palettes.looks(dex)
+            self._shiny_hits = 0
+        want_frame = bool(self._looks) and now >= self._next_species
         try:
-            live, whole = capture.sample_many(self._hwnd, [trigger.area, (0, 0, 1, 1)], (SAMPLE_W, SAMPLE_H))
+            got = capture.sample_many(self._hwnd, [trigger.area, (0, 0, 1, 1)], (SAMPLE_W, SAMPLE_H), full=want_frame)
         except OSError:
             self.detector.reset()
             self._status(now, {"state": "minimized", "title": self._title})
             return
+        (live, whole), frame = (got[0], got[1]) if want_frame else (got, None)
         score = shifted_similarity(trigger.reference, live)
         scene = similarity(trigger.scene, whole) if trigger.scene else None
-        counted = self.detector.update(now, score, scene)
+        if frame is not None:
+            self._next_species = now + self.SPECIES_EVERY
+            self._check_species(now, frame, score, scene, trigger)
+        # The hunted Pokemon on screen is an appearance too (e.g. a starter
+        # that comes out before your HP box slides in).
+        showing = max(score, 1.0 if now < self._species_until else 0.0)
+        counted = self.detector.update(now, showing, scene)
+        if self.detector.armed:
+            self._shiny_fired = False
         if counted:
             self.api._on_auto_count()
+        if self._shiny_hits >= 2 and not self._shiny_fired:
+            self._shiny_fired = True
+            self.api._on_shiny()
         self._status(now, {"state": "watching", "title": self._title, "match": round(score * 100),
                            "armed": self.detector.armed, "leaving": self.detector.waiting_to_leave,
+                           "species": self._species if now < self._species_until else "absent",
                            "counted": counted}, force=counted)
+
+    def _check_species(self, now: float, frame: bytes, score: float, scene, trigger: Trigger) -> None:
+        in_battle = score >= self.detector.threshold or scene is None or scene >= self.BATTLE_SCENE
+        if not in_battle:
+            self._species, self._shiny_hits = "absent", 0
+            return
+        background = frozenset(((c >> 10), (c >> 5) & 31, c & 31) for c in trigger.background)
+        verdict = judge(present(colours(frame)), self._looks, background)
+        self._species = verdict.state
+        if verdict.state != "absent":
+            self._species_until = now + self.SPECIES_HOLD
+        self._shiny_hits = self._shiny_hits + 1 if verdict.state == "shiny" else 0
 
 
 def apply_title_bar(window: webview.Window | None, theme: str) -> None:

@@ -120,6 +120,7 @@ class Trigger:
     threshold: int = DEFAULT_THRESHOLD
     enabled: bool = False
     scene: bytes = b""  # the whole window, at the snapshot
+    background: tuple[int, ...] = ()  # 15-bit colours on screen at the snapshot (shiny.py)
 
     @property
     def ready(self) -> bool:
@@ -133,6 +134,7 @@ class Trigger:
             "area": list(self.area),
             "reference": _b64(self.reference),
             "scene": _b64(self.scene),
+            "bg": list(self.background),
             "threshold": self.threshold,
             "enabled": self.enabled,
         }
@@ -160,6 +162,7 @@ class Trigger:
             threshold=min(99, max(50, threshold)),
             enabled=bool(data.get("enabled")),
             scene=scene,
+            background=tuple(int(c) for c in data.get("bg") or [] if isinstance(c, int) and 0 <= c < 32768),
         )
         trigger.enabled = trigger.enabled and trigger.ready
         return trigger

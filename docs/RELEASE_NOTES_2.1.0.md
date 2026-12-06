@@ -1,6 +1,6 @@
 # KiraTally 2.1.0
 
-**KiraTally now counts for you, covers Gen 1–5, and has a whole new look.** Point it at your game window once, and it counts every encounter or reset by itself while you play. It works with any emulator, and with consoles shown on your PC through a capture card. Your hotkey still works alongside it, and `+1`/`−` fix the count by hand.
+**KiraTally now counts for you, spots your shiny, covers Gen 1–5, and has a whole new look.** Point it at your game window once, and it counts every encounter or reset by itself while you play. It works with any emulator, and with consoles shown on your PC through a capture card. Your hotkey still works alongside it, and `+1`/`−` fix the count by hand.
 
 ## Auto-count
 Set it up in about 30 seconds: **Auto-count → Set up**.
@@ -14,6 +14,13 @@ From then on, each encounter counts once.
 - **Your game window can be behind other windows,** just not minimized.
 - **Live status:** *Ready* (waiting for the next encounter), *Seen*, *Waiting for the battle to end*, and how closely it matches right now. *Match needed* (default 80%) sets how close the match must be.
 - If the game window is closed, it says so and picks the game up again when you reopen it.
+
+## Spots your shiny
+While auto-count watches, KiraTally also looks for the Pokémon you're hunting, by its own colours, anywhere in the battle:
+- **On your side or theirs:** a starter you just picked (back sprite) and a wild one (front sprite) are recognised the same way. There's nothing to set: it simply looks for that Pokémon.
+- **Shiny spotted!** When its shiny colours show up, auto-count stops and KiraTally asks you to check your game. *Yes, it's shiny!* saves the find and celebrates. *No, keep counting* carries on, so a false alarm never lands in your finds.
+- **Fast resets count too:** spotting the Pokémon itself counts the encounter, so resetting a starter before your HP box even slides in still counts.
+- The status shows what it sees, for example *Piplup spotted · not shiny*.
 
 ## Gen 4 and 5
 - **649 Pokémon:** everything from Bulbasaur to Genesect, with shiny sprites for all of them.

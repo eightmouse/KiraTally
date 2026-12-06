@@ -289,7 +289,11 @@ def sample(hwnd: int, area: tuple[float, float, float, float], size: tuple[int, 
         return grab.scaled(*area, *size)
 
 
-def sample_many(hwnd: int, areas: list, size: tuple[int, int]) -> list[bytes]:
-    """Several areas from the same picture of the window."""
+def sample_many(hwnd: int, areas: list, size: tuple[int, int], full: bool = False):
+    """Several areas from the same picture of the window, and with full=True
+    also the whole picture at its own size: (samples, rgb or None, width, height)."""
     with Grab(hwnd) as grab:
-        return [grab.scaled(*area, *size) for area in areas]
+        samples = [grab.scaled(*area, *size) for area in areas]
+        if not full:
+            return samples
+        return samples, grab.scaled(0, 0, 1, 1, grab.width, grab.height), grab.width, grab.height
