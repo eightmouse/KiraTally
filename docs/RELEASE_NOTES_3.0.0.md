@@ -1,4 +1,4 @@
-# KiraTally 2.1.0
+# KiraTally 3.0.0
 
 **KiraTally now counts for you, spots your shiny, covers Gen 1–5, and has a whole new look.** Point it at your game window once, and it counts every encounter or reset by itself while you play. It works with any emulator, and with consoles shown on your PC through a capture card. Your hotkey still works alongside it, and `+1`/`−` fix the count by hand.
 

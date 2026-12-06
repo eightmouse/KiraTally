@@ -12,7 +12,7 @@ Your count is saved after every encounter, and you can always fix it by hand.
 ![KiraTally hunting a shiny Rayquaza](docs/screenshot.png)
 
 > [!NOTE]
-> **2.1.0** is the current version: **auto-count** that also **spots your shiny**, **Gen 4 and 5** Pokémon, a redesigned 16:9 window, **focus mode** for streams, and a **Found it!** celebration. See [What's New](#whats-new).
+> **3.0.0** is the current version: **auto-count** that also **spots your shiny**, **Gen 4 and 5** Pokémon, a redesigned 16:9 window, **focus mode** for streams, and a **Found it!** celebration. See [What's New](#whats-new).
 
 ## Features
 - **Auto-count:** show KiraTally one screen that appears once per encounter (your HP box in battle, say), and it counts each encounter once. It works with any emulator or capture-card window, even behind other windows.
@@ -49,7 +49,7 @@ Get `KiraTally.exe` from [Releases](https://github.com/eightmouse/KiraTally/rele
 - If it misses or double-counts, set it up again on a different part of the screen, or adjust *Match needed*.
 
 ## What's New
-**2.1.0:** auto-count (KiraTally watches your game window and counts each encounter once), Gen 4 and 5 Pokémon with Gen 3/4/5 sprite styles, a redesigned 16:9 window with smooth animations, focus mode for streams, a Found it! celebration, and odds, chance and pace. [Notes](docs/RELEASE_NOTES_2.1.0.md)
+**3.0.0:** auto-count (KiraTally watches your game window and counts each encounter once) that also spots your shiny on either side of the battle, Gen 4 and 5 Pokémon with Gen 3/4/5 sprite styles, a redesigned 16:9 window with smooth animations, focus mode for streams, a Found it! celebration, and odds, chance and pace. [Notes](docs/RELEASE_NOTES_3.0.0.md)
 
 **2.0.0:** rebuilt with a horizontal layout, press-to-set hotkeys, LT/RT triggers, more keys, search as you type, undo instead of a reset prompt, session count, keep on top, light/dark theme and a single exe. [Notes](docs/RELEASE_NOTES_2.0.0.md)
 
