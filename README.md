@@ -23,6 +23,8 @@ Your count is saved after every encounter, and you can always fix it by hand.
 - **Spots your shiny:** while auto-count watches, KiraTally recognises the Pokémon you're hunting by its colours, on either side of the battle (your starter, or a wild one), and tells you when it's the shiny. You confirm, so a false alarm never lands in your finds.
 - **Bonus shinies:** a shiny of any other Pokémon is saved and celebrated while your hunt keeps going.
 - **Shiny case:** every shiny you've found, with encounters, time and date, a click away.
+
+  ![Shiny case](docs/case.png)
 - **Target sightings:** how many encounters were the Pokémon you want, counted on its own: *1,287 encounters · 214 Piplup seen*.
 - **Found it!** celebrates your shiny with the encounters, time and luck it took, then starts a new hunt.
 
