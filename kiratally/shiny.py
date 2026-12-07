@@ -26,6 +26,12 @@ MIN_PIXELS = 6  # a colour must cover this many screen pixels to count as presen
 PRESENT = 0.5  # share of a form's own colours that must be on screen
 MARGIN = 0.3  # ...and by how much more than the other form's
 
+# Spotting a shiny of *any* Pokemon (a bonus shiny) checks hundreds of
+# candidates at once, so it asks for much more before it believes it.
+BONUS_MIN_COLOURS = 4  # shiny-only colours a Pokemon needs to be a candidate at all
+BONUS_SHINY = 0.75  # share of them on screen
+BONUS_NORMAL = 0.15  # most its normal-only colours may show
+
 _TO5 = bytes(v >> 3 for v in range(256))
 
 Colour = tuple[int, int, int]
@@ -51,6 +57,16 @@ class Look:
     style: str
     normal: tuple[Colour, ...]
     shiny: tuple[Colour, ...]
+    shiny_px: tuple[int, ...] = ()  # sprite pixels of each shiny colour, front sprite
+    shiny_px_back: tuple[int, ...] = ()  # ...and back sprite
+
+
+@dataclass(frozen=True)
+class Bonus:
+    dex: int
+    hits: int  # shiny-only colours seen
+    score: float  # share of them seen
+    style: str
 
 
 @dataclass(frozen=True)
@@ -73,22 +89,35 @@ class Palettes:
         except (OSError, ValueError):
             return cls({})
 
-    def looks(self, dex: int) -> list[Look]:
-        """Every sprite set with enough unique colours on both sides to tell
-        normal and shiny apart."""
+    def looks(self, dex: int, sets=None) -> list[Look]:
+        """Every sprite set (or only `sets`) with enough unique colours on both
+        sides to tell normal and shiny apart."""
         out = []
         for style, table in self._data.items():
+            if sets is not None and style not in sets:
+                continue
             entry = table.get(str(int(dex))) if isinstance(table, dict) else None
             if not entry:
                 continue
             n = tuple(_key(c) for c, _ in entry.get("n", []))
             s = tuple(_key(c) for c, _ in entry.get("s", []))
+            front = tuple(int(p) for p in entry.get("f", [])) or tuple(int(p) for _, p in entry.get("s", []))
+            back = tuple(int(p) for p in entry.get("b", []))
             if len(n) >= 2 and len(s) >= 2:
-                out.append(Look(style, n, s))
+                out.append(Look(style, n, s, front, back))
         return out
 
-    def can_check(self, dex: int) -> bool:
-        return bool(self.looks(dex))
+    def can_check(self, dex: int, sets=None) -> bool:
+        return bool(self.looks(dex, sets))
+
+    def all_looks(self, sets=None) -> list[tuple[int, Look]]:
+        """(dex, look) for every Pokemon in every set (or only `sets`), built once per choice."""
+        cache = self.__dict__.setdefault("_all", {})
+        key = tuple(sets) if sets is not None else None
+        if key not in cache:
+            dexes = sorted({int(d) for table in self._data.values() if isinstance(table, dict) for d in table})
+            cache[key] = [(d, look) for d in dexes for look in self.looks(d, sets)]
+        return cache[key]
 
 
 def judge(on_screen: frozenset, looks: list[Look], background: frozenset = frozenset()) -> Verdict:
@@ -110,3 +139,69 @@ def judge(on_screen: frozenset, looks: list[Look], background: frozenset = froze
         elif fn >= PRESENT and fn - fs >= MARGIN and fn > best.score and best.state != "shiny":
             best = Verdict("normal", fn, look.style)
     return best
+
+
+def _profile_gap(look: Look, counts: Counter, background: frozenset) -> float:
+    """How differently the look's shiny colours are spread on screen than in
+    its sprite (0 = same proportions). Tells apart Pokemon that share every
+    shiny colour (Ledyba and Ledian) by how much of each there is."""
+    best = 2.0
+    for px in (look.shiny_px, look.shiny_px_back):  # it shows its front (wild) or back (yours)
+        pairs = [(counts.get(c, 0), p) for c, p in zip(look.shiny, px) if c not in background]
+        seen, want = sum(a for a, _ in pairs), sum(b for _, b in pairs)
+        if seen and want:
+            best = min(best, sum(abs(a / seen - b / want) for a, b in pairs))
+    return best
+
+
+def spot_any_shiny(on_screen: frozenset, candidates: list[tuple[int, Look]],
+                   background: frozenset = frozenset(), skip: frozenset = frozenset(),
+                   counts: Counter | None = None) -> Bonus | None:
+    """A shiny of any Pokemon on screen, or None. When related Pokemon share
+    colours (an evolution line), the one matching the most of its own shiny
+    colours wins, then the one whose colours are spread most like on screen
+    (needs `counts`). Colours already on screen at setup never count, so your
+    own shiny partner standing in every battle isn't news."""
+    found: list[tuple[Bonus, Look]] = []
+    for dex, look in candidates:
+        if dex in skip:
+            continue
+        shiny = [c for c in look.shiny if c not in background]
+        if len(shiny) < BONUS_MIN_COLOURS:
+            continue
+        hits = sum(c in on_screen for c in shiny)
+        score = hits / len(shiny)
+        if score < BONUS_SHINY:
+            continue
+        if sum(c in on_screen for c in look.normal) / len(look.normal) > BONUS_NORMAL:
+            continue
+        found.append((Bonus(dex, hits, score, look.style), look))
+    if not found:
+        return None
+    # Among the near-best matches (relatives often differ by one colour), the
+    # one whose colour proportions fit the screen best is the one shown.
+    top = max(b.hits for b, _ in found)
+    near = [(b, look) for b, look in found if b.hits >= top - 1]
+    if counts is None or len(near) == 1:
+        return max(near, key=lambda bl: (bl[0].hits, bl[0].score))[0]
+    return min(near, key=lambda bl: (_profile_gap(bl[1], counts, background), -bl[0].hits))[0]
+
+
+LEARN_FROM = 4  # encounters needed before the learned background replaces the setup snapshot
+LEARN_SHARE = 0.75  # a colour in at least this share of recent encounters is background
+
+
+def learned_background(history: list, setup: frozenset = frozenset(),
+                       min_encounters: int = LEARN_FROM, share: float = LEARN_SHARE) -> frozenset:
+    """Colours that are part of the scenery: on screen in almost every recent
+    encounter (battle background, UI, your own Pokemon, even a shiny one).
+    A shiny that happened to be on screen when auto-count was set up shows up
+    in one encounter only, so it never gets locked out. Until enough
+    encounters are seen, the colours of the setup snapshot stand in."""
+    if len(history) < min_encounters:
+        return setup
+    need = share * len(history)
+    seen: Counter = Counter()
+    for colours_of_encounter in history:
+        seen.update(colours_of_encounter)
+    return frozenset(c for c, n in seen.items() if n >= need)

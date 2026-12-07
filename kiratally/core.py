@@ -43,8 +43,40 @@ def data_dir() -> Path:
 # ---------------------------------------------------------------- Pokedex
 
 # Shiny sprite sets in assets/: each covers #1 up to its last Pokemon.
-SPRITE_SETS = {"gen3": 386, "gen4": 493, "gen5": 649}  # Emerald, Platinum, Black/White
-SPRITE_STYLES = ("auto", *SPRITE_SETS)
+# Shiny sprite sets in assets/, each covering #1 up to its last Pokemon.
+SPRITE_SETS = {"gen3": 386, "frlg": 386, "gen4": 493, "gen5": 649}  # Emerald, FireRed/LeafGreen, Platinum, Black/White
+
+# The game you're playing decides the sprites you see, which Pokemon the
+# picker offers and which colours the shiny check looks for. "all" shows
+# Black/White sprites (the latest set with everyone) and checks every set,
+# so it recognises whichever game is actually on screen.
+GAMES = {
+    "all": {"show": "gen5", "check": None, "max": 649},
+    "rse": {"show": "gen3", "check": ("gen3",), "max": 386},
+    "frlg": {"show": "frlg", "check": ("frlg",), "max": 386},
+    "gen4": {"show": "gen4", "check": ("gen4",), "max": 493},
+    "gen5": {"show": "gen5", "check": ("gen5",), "max": 649},
+}
+OLD_STYLES = {"auto": "all", "gen3": "rse", "gen4": "gen4", "gen5": "gen5"}  # the 3.0 sprite-style setting
+
+# Emulators like mGBA put the ROM's internal name in the window title
+# ("POKEMON LEAF", "POKEMON EMER"): enough to know the game.
+_TITLE_GAMES = [
+    (("POKEMON FIRE", "POKEMON LEAF", "FIRERED", "LEAFGREEN"), "frlg"),
+    (("POKEMON EMER", "POKEMON RUBY", "POKEMON SAPP", "EMERALD", "SAPPHIRE"), "rse"),
+    (("POKEMON PL", "POKEMON D", "POKEMON P", "POKEMON HG", "POKEMON SS", "PLATINUM", "HEARTGOLD", "SOULSILVER"), "gen4"),
+    (("POKEMON B", "POKEMON W", "POKEMON BLACK", "POKEMON WHITE"), "gen5"),
+]
+
+
+def game_from_title(title: str) -> str | None:
+    """The game a window title names, or None if it doesn't say."""
+    t = " ".join((title or "").upper().replace("É", "E").split())
+    for needles, game in _TITLE_GAMES:
+        for needle in needles:
+            if needle in t:
+                return game
+    return None
 GENERATION_ENDS = (151, 251, 386, 493, 649)
 
 
@@ -104,7 +136,7 @@ class Pokedex:
         dex = int(dex)
         root = root or resource_path()
         order = [style] if style in SPRITE_SETS else []
-        order += [native_style(dex), "gen5", "gen4", "gen3"]
+        order += [native_style(dex), "gen5", "gen4", "gen3", "frlg"]
         for key in order:
             if dex <= SPRITE_SETS.get(key, 0):
                 path = root / key / f"{dex}_shiny.png"
@@ -278,6 +310,7 @@ class Hunt:
     started: str = field(default_factory=_today)
     odds: int = DEFAULT_ODDS  # 1 in this many
     seconds: float = 0.0  # time spent hunting (gaps over IDLE_GAP left out)
+    sightings: int = 0  # encounters where the hunted Pokemon itself showed up
 
     def add_time(self, gap: float) -> None:
         if 0 < gap <= IDLE_GAP:
@@ -291,6 +324,7 @@ class Hunt:
             started=str(data.get("started") or _today()),
             odds=_num(data.get("odds", DEFAULT_ODDS), DEFAULT_ODDS, 1, 1_000_000),
             seconds=_num(data.get("seconds", 0), 0.0, 0.0, 10.0**9, float),
+            sightings=_num(data.get("sightings", 0), 0, 0, 10**9),
         )
 
 
@@ -301,6 +335,8 @@ class Find:
     count: int
     seconds: float
     date: str = field(default_factory=_today)
+    bonus: bool = False  # a shiny that wasn't the hunted Pokemon
+    during: int = 0  # for a bonus: the Pokemon being hunted at the time
 
     @classmethod
     def from_dict(cls, data: dict) -> "Find":
@@ -309,6 +345,8 @@ class Find:
             count=_num(data.get("count", 0), 0, 0, 10**9),
             seconds=_num(data.get("seconds", 0), 0.0, 0.0, 10.0**9, float),
             date=str(data.get("date") or _today()),
+            bonus=bool(data.get("bonus", False)),
+            during=_num(data.get("during", 0), 0, 0, 10_000),
         )
 
 
@@ -324,7 +362,7 @@ class State:
     focus: bool = False  # compact window
     width: int = 960  # window width (design px) in each mode
     focus_width: int = 480
-    sprite_style: str = "auto"
+    game: str = "all"  # a GAMES key
 
     @property
     def hunt(self) -> Hunt:
@@ -344,7 +382,7 @@ class State:
             "focus": self.focus,
             "width": self.width,
             "focus_width": self.focus_width,
-            "sprite_style": self.sprite_style,
+            "game": self.game,
             "active": self.active,
             "hunts": [h.__dict__.copy() for h in self.hunts],
         }
@@ -366,7 +404,7 @@ class State:
             focus=bool(data.get("focus", False)),
             width=_num(data.get("width", 960), 960, 640, 3840),
             focus_width=_num(data.get("focus_width", 480), 480, 320, 1920),
-            sprite_style=data.get("sprite_style") if data.get("sprite_style") in SPRITE_STYLES else "auto",
+            game=data.get("game") if data.get("game") in GAMES else OLD_STYLES.get(data.get("sprite_style"), "all"),
         )
         try:
             binding = parse_binding(str(data.get("hotkey") or ""))

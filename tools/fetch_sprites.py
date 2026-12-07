@@ -12,6 +12,7 @@ copied into assets/:
     assets/pokedex.json                 [{"dex": 1, "name": "Bulbasaur"}, ...]  #1-649
     assets/gen4/<dex>_shiny.png         Platinum shiny front sprites, #1-493 (80x80)
     assets/gen5/<dex>_shiny.png         Black/White shiny front sprites, #1-649 (96x96)
+    assets/frlg/<dex>_shiny.png         FireRed/LeafGreen shiny front sprites, #1-386 (64x64)
 
 With --palettes it also downloads the normal front, normal back and shiny
 back sprites of each set (Gen 3 backs from Ruby/Sapphire) and writes
@@ -45,6 +46,7 @@ NAMES_URL = "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/cs
 SETS = {
     "gen4": ("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/platinum/shiny/{}.png", 493, (80, 80)),
     "gen5": ("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/shiny/{}.png", 649, (96, 96)),
+    "frlg": ("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/firered-leafgreen/shiny/{}.png", 386, (64, 64)),
 }
 PAL_BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/"
 PAL_SETS = {  # style: (last dex, size, {kind: url pattern})
@@ -60,6 +62,10 @@ PAL_SETS = {  # style: (last dex, size, {kind: url pattern})
         "front": PAL_BASE + "generation-v/black-white/{}.png",
         "back": PAL_BASE + "generation-v/black-white/back/{}.png",
         "back_shiny": PAL_BASE + "generation-v/black-white/back/shiny/{}.png"}),
+    "frlg": (386, (64, 64), {
+        "front": PAL_BASE + "generation-iii/firered-leafgreen/{}.png",
+        "back": PAL_BASE + "generation-iii/firered-leafgreen/back/{}.png",
+        "back_shiny": PAL_BASE + "generation-iii/firered-leafgreen/back/shiny/{}.png"}),
 }
 PAL_KEEP = 12  # most common unique colours kept per form
 ENGLISH = "9"
@@ -179,12 +185,16 @@ def build_palettes(stage: Path) -> dict:
         for dex in range(1, last + 1):
             pal = stage / "pal" / style
             normal = _colours([pal / "front" / f"{dex}.png", pal / "back" / f"{dex}.png"])
-            shiny = _colours([REPO / "assets" / style / f"{dex}_shiny.png", pal / "back_shiny" / f"{dex}.png"])
+            front_s = _colours([REPO / "assets" / style / f"{dex}_shiny.png"])
+            back_s = _colours([pal / "back_shiny" / f"{dex}.png"])
+            shiny = {k: front_s.get(k, 0) + back_s.get(k, 0) for k in set(front_s) | set(back_s)}
             normal = {k: c for k, c in normal.items() if c >= 3}
             shiny = {k: c for k, c in shiny.items() if c >= 3}
             only_n = sorted((k for k in normal if not _near(k, shiny)), key=lambda k: -normal[k])[:PAL_KEEP]
             only_s = sorted((k for k in shiny if not _near(k, normal)), key=lambda k: -shiny[k])[:PAL_KEEP]
-            out[style][str(dex)] = {"n": [[k, normal[k]] for k in only_n], "s": [[k, shiny[k]] for k in only_s]}
+            # "s": [colour, total px]; "f"/"b": px of each shiny colour on the front / back sprite
+            out[style][str(dex)] = {"n": [[k, normal[k]] for k in only_n], "s": [[k, shiny[k]] for k in only_s],
+                                    "f": [front_s.get(k, 0) for k in only_s], "b": [back_s.get(k, 0) for k in only_s]}
     return out
 
 

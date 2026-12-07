@@ -30,9 +30,9 @@ SAMPLE_BYTES = SAMPLE_W * SAMPLE_H * 3
 FULL_DIFFERENCE = 64.0
 
 DEFAULT_THRESHOLD = 80  # percent
-MIN_PRESENT = 0.25  # seconds the screen must stay before it counts
+MIN_PRESENT = 0.15  # seconds the screen must stay before it counts (fast-forward makes battles short)
 SCENE_LEFT = 0.5  # whole window below this vs. the snapshot = left the screen
-MIN_LEFT = 0.6  # seconds it must have left before the next one can count
+MIN_LEFT = 0.35  # seconds it must have left before the next one can count
 MAX_WAIT = 12.0  # area gone this long re-arms anyway (scene never changed)
 LEGACY_MIN_GONE = 2.5  # triggers saved before the whole-window snapshot existed
 

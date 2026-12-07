@@ -20,10 +20,12 @@ from urllib.parse import urlencode
 import webview
 
 from . import APP_VERSION, ISSUES_URL, capture, hotkeys
-from .shiny import Palettes, colours, judge, present
+from collections import deque
+
+from .shiny import Palettes, colours, judge, learned_background, present, spot_any_shiny
 from .window import Shape
-from .autocount import MIN_CONTRAST, SAMPLE_H, SAMPLE_W, Detector, Trigger, contrast, pick_window, shifted_similarity, similarity
-from .core import SPRITE_STYLES, Binding, Find, Hunt, Pokedex, State, Store, parse_binding, resource_path
+from .autocount import MIN_CONTRAST, SCENE_LEFT, SAMPLE_H, SAMPLE_W, Detector, Trigger, contrast, pick_window, shifted_similarity, similarity
+from .core import GAMES, Binding, game_from_title, Find, Hunt, Pokedex, State, Store, parse_binding, resource_path
 
 WINDOW_BG = {"light": "#FFFFFF", "dark": "#141417"}
 
@@ -81,7 +83,8 @@ class Api:
             "odds": hunt.odds,
             "seconds": round(hunt.seconds),
             "session_seconds": round(time.monotonic() - self._session_started) if self._session_started else 0,
-            "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._state.sprite_style)),
+            "sightings": hunt.sightings,
+            "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._show())),
         }
 
     def _hotkey_ui(self) -> dict | None:
@@ -122,6 +125,7 @@ class Api:
             "session": self._session,
             "seconds": round(hunt.seconds),
             "session_seconds": round(time.monotonic() - self._session_started) if self._session_started else 0,
+            "sightings": hunt.sightings,
         }
 
     def _on_hotkey(self) -> None:
@@ -149,7 +153,8 @@ class Api:
             "auto": self._auto_ui(),
             "auto_supported": capture.SUPPORTED,
             "focus": self._state.focus,
-            "sprite_style": self._state.sprite_style,
+            "game": self._state.game,
+            "games": {k: v["max"] for k, v in GAMES.items()},
             "finds": len(self._state.finds),
         }
 
@@ -157,18 +162,26 @@ class Api:
         """Small sprites for the search list, as data URIs keyed by Dex number."""
         out = {}
         for dex in list(dexes)[:80]:
-            uri = _data_uri(self._dex.sprite_path(int(dex), self._state.sprite_style))
+            uri = _data_uri(self._dex.sprite_path(int(dex), self._show()))
             if uri:
                 out[str(int(dex))] = uri
         return out
 
-    def set_sprite_style(self, style: str) -> dict:
-        """auto (each Pokemon's own era), gen3 (Emerald), gen4 (Platinum) or gen5 (Black/White)."""
+    def _show(self) -> str:
+        """The sprite set to show for the chosen game."""
+        return GAMES[self._state.game]["show"]
+
+    def _check_sets(self):
+        """The colour sets the shiny check uses for the chosen game (None = all)."""
+        return GAMES[self._state.game]["check"]
+
+    def set_game(self, game: str) -> dict:
+        """all, rse, frlg, gen4 or gen5: sprites, picker range and shiny check follow it."""
         with self._lock:
-            if style in SPRITE_STYLES:
-                self._state.sprite_style = style
+            if game in GAMES:
+                self._state.game = game
                 self._save()
-            return {**self._hunt_ui(), "sprite_style": self._state.sprite_style}
+            return {**self._hunt_ui(), "game": self._state.game, "auto": self._auto_ui()}
 
     def set_pokemon(self, dex: int) -> dict:
         with self._lock:
@@ -198,6 +211,17 @@ class Api:
                 self._save()
             return self._count_ui()
 
+    def set_count(self, count: int) -> dict:
+        """Set the count by hand (e.g. carrying a hunt over from another app).
+        Not part of this session's pace, and returns the old value for Undo."""
+        with self._lock:
+            hunt = self._state.hunt
+            previous = hunt.count
+            hunt.count = min(10**9, max(0, int(count)))
+            self._before_reset = None
+            self._save()
+            return {**self._count_ui(), "previous": previous}
+
     def set_odds(self, odds: int) -> dict:
         with self._lock:
             self._state.hunt.odds = min(1_000_000, max(1, int(odds)))
@@ -217,8 +241,47 @@ class Api:
             return {
                 "name": mon.name if mon else f"#{hunt.dex}", "dex": hunt.dex, "count": hunt.count,
                 "seconds": round(hunt.seconds), "odds": hunt.odds, "finds": len(self._state.finds),
-                "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._state.sprite_style)), "auto": self._auto_ui(),
+                "sightings": hunt.sightings,
+                "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._show())), "auto": self._auto_ui(),
             }
+
+    def bonus_dismiss(self, dex: int, index: int) -> dict:
+        """'Not shiny' on a bonus: take it back out of the finds and don't bring
+        this Pokemon up again this session."""
+        self._watcher.bonus_skip.add(int(dex))
+        with self._lock:
+            finds = self._state.finds
+            if 0 <= int(index) < len(finds) and finds[int(index)].bonus and finds[int(index)].dex == int(dex):
+                finds.pop(int(index))
+                self._save()
+            return {"finds": len(finds)}
+
+    # ------------------------------------------------------------ shiny case
+
+    def finds_list(self) -> list[dict]:
+        """Every find, newest first, for the shiny case."""
+        out = []
+        for i, f in enumerate(self._state.finds):
+            mon, during = self._dex.get(f.dex), self._dex.get(f.during) if f.during else None
+            out.append({"index": i, "dex": f.dex, "name": mon.name if mon else f"#{f.dex}", "count": f.count,
+                        "seconds": round(f.seconds), "date": f.date, "bonus": f.bonus,
+                        "during": during.name if during else ""})
+        return out[::-1]
+
+    def remove_find(self, index: int) -> dict:
+        with self._lock:
+            finds = self._state.finds
+            removed = finds.pop(int(index)).__dict__.copy() if 0 <= int(index) < len(finds) else None
+            self._save()
+            return {"removed": removed, "finds": len(finds)}
+
+    def restore_find(self, data: dict, index: int) -> dict:
+        """Undo for remove_find."""
+        with self._lock:
+            finds = self._state.finds
+            finds.insert(min(max(0, int(index)), len(finds)), Find.from_dict(data or {}))
+            self._save()
+            return {"finds": len(finds)}
 
     def new_hunt(self) -> dict:
         """Start over from 0 on the same Pokemon (pick another one from the list)."""
@@ -229,7 +292,12 @@ class Api:
             self._session_started = self._last_count = 0.0
             self._before_reset = None
             self._save()
-            return self._hunt_ui()
+            # Finding the shiny paused auto-count; a new hunt picks it back up.
+            if self._trigger.ready and not self._trigger.enabled:
+                self._trigger.enabled = True
+                self._save_trigger()
+                self._watcher.restart()
+            return {**self._hunt_ui(), "auto": self._auto_ui()}
 
     def set_focus(self, focus: bool) -> bool:
         """Switch between the full window and the compact focus window."""
@@ -429,9 +497,41 @@ class Api:
                 self._save_trigger()
             mon = self._dex.get(hunt.dex)
             info = {"name": mon.name if mon else f"#{hunt.dex}", "dex": hunt.dex, "count": hunt.count,
-                    "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._state.sprite_style)),
+                    "sprite": _data_uri(self._dex.sprite_path(hunt.dex, self._show())),
                     "auto": self._auto_ui()}
         self._push(f"KT.shinySpotted({json.dumps(info)})")
+
+    def _game_from_window(self, title: str) -> None:
+        """The emulator's title names the game: follow it, and tell the page."""
+        game = game_from_title(title)
+        if not game or game == self._state.game:
+            return
+        with self._lock:
+            self._state.game = game
+            self._save()
+        self._push(f"KT.onGame({json.dumps({**self._hunt_ui(), 'game': game})})")
+
+    def _on_sighting(self) -> None:
+        with self._lock:
+            hunt = self._state.hunt
+            hunt.sightings += 1
+            self._save()
+            n = hunt.sightings
+        self._push(f"KT.onSighting({n})")
+
+    def _on_bonus(self, dex: int) -> None:
+        """A shiny of another Pokemon: saved straight away (the page offers
+        'Not shiny' to take it back), the hunt carries on."""
+        with self._lock:
+            hunt = self._state.hunt
+            self._state.finds.append(Find(dex=dex, count=hunt.count, seconds=hunt.seconds, bonus=True, during=hunt.dex))
+            self._save()
+            index, total = len(self._state.finds) - 1, len(self._state.finds)
+        mon, target = self._dex.get(dex), self._dex.get(self._state.hunt.dex)
+        info = {"name": mon.name if mon else f"#{dex}", "dex": dex, "count": self._state.hunt.count,
+                "sprite": _data_uri(self._dex.sprite_path(dex, self._show())),
+                "hunting": target.name if target else "", "index": index, "finds": total}
+        self._push(f"KT.bonusSpotted({json.dumps(info)})")
 
     def _on_auto_count(self) -> None:
         result = self._change(+1)
@@ -492,9 +592,10 @@ class AutoWatcher:
     INTERVAL = 0.1
     STATUS_EVERY = 0.3
     FIND_EVERY = 2.0
-    SPECIES_EVERY = 0.5  # full-frame colour check for the hunted Pokemon
-    SPECIES_HOLD = 0.7  # a sighting counts as "showing" this long
+    SPECIES_EVERY = 0.25  # full-frame colour check (fast-forwarded battles can be short)
+    SPECIES_HOLD = 0.4  # a sighting counts as "showing" this long (bridges the checks)
     BATTLE_SCENE = 0.35  # whole window at least this close to the snapshot
+    BONUS_CONFIRM = 3  # same bonus shiny in this many checks in a row (1.5 s)
 
     def __init__(self, api: Api) -> None:
         self.api = api
@@ -512,7 +613,19 @@ class AutoWatcher:
         self._shiny_hits = 0
         self._shiny_fired = False
         self._looks_dex = 0
+        self._looks_sets = None
         self._looks: list = []
+        self._sighted = False  # the hunted Pokemon already counted as seen this encounter
+        self._bonus_dex = 0
+        self._bonus_hits = 0
+        self._bonus_fired = False
+        self.bonus_skip: set[int] = set()  # dismissed as "not shiny" this session
+        self._was_armed = False
+        self._in_encounter = False  # counted and not left yet
+        self._species_seen_at = -1.0
+        self._history: deque = deque(maxlen=12)  # colours seen in each recent encounter
+        self._enc_colours: set = set()
+        self._background = None  # learned scenery colours (None: use the setup snapshot)
 
     def start(self) -> None:
         if self._running or not capture.SUPPORTED:
@@ -530,6 +643,14 @@ class AutoWatcher:
         self._next_find = 0.0
         self._shiny_hits = 0
         self._shiny_fired = True  # quiet until the current battle has been left
+        self._bonus_hits = 0
+        self._bonus_fired = True
+        self._sighted = True
+        self._was_armed = False
+        self._in_encounter = False
+        self._history.clear()
+        self._enc_colours = set()
+        self._background = None
         self._species_until = 0.0
         self.paused = False
 
@@ -548,6 +669,8 @@ class AutoWatcher:
         self._next_find = now + self.FIND_EVERY
         win = pick_window(capture.list_windows(), trigger)
         self._hwnd, self._title = (win.hwnd, win.title) if win else (0, "")
+        if win:
+            self.api._game_from_window(win.title)
 
     def _loop(self) -> None:
         while self._running:
@@ -575,10 +698,14 @@ class AutoWatcher:
             self._status(now, {"state": state, "title": self._title})
             return
         dex = self.api._state.hunt.dex
-        if dex != self._looks_dex:
-            self._looks_dex, self._looks = dex, self.api._palettes.looks(dex)
+        sets = self.api._check_sets()
+        if (dex, sets) != (self._looks_dex, self._looks_sets):
+            # The hunted Pokemon is checked against every game's colours: a wrong
+            # game choice must never hide your target's shiny. The game choice
+            # narrows only the bonus check (where it helps naming).
+            self._looks_dex, self._looks_sets, self._looks = dex, sets, self.api._palettes.looks(dex)
             self._shiny_hits = 0
-        want_frame = bool(self._looks) and now >= self._next_species
+        want_frame = bool(self.api._palettes.all_looks()) and now >= self._next_species
         try:
             got = capture.sample_many(self._hwnd, [trigger.area, (0, 0, 1, 1)], (SAMPLE_W, SAMPLE_H), full=want_frame)
         except OSError:
@@ -593,31 +720,71 @@ class AutoWatcher:
             self._check_species(now, frame, score, scene, trigger)
         # The hunted Pokemon on screen is an appearance too (e.g. a starter
         # that comes out before your HP box slides in).
-        showing = max(score, 1.0 if now < self._species_until else 0.0)
+        # ...but only while the screen still looks like the battle: once the game
+        # has visibly left (fade, map), a sighting must not hold it "showing".
+        left = scene is not None and scene < SCENE_LEFT
+        seen_now = now - self._species_seen_at <= self.SPECIES_EVERY + 0.05  # the latest check saw it
+        showing = max(score, 1.0 if seen_now or (now < self._species_until and not left) else 0.0)
         counted = self.detector.update(now, showing, scene)
-        if self.detector.armed:
-            self._shiny_fired = False
+        if counted:
+            self._in_encounter = True
+        if self.detector.armed and not self._was_armed:  # just left the battle: the next one is news again
+            self._shiny_fired = self._bonus_fired = self._sighted = False
+            self._bonus_dex = self._bonus_hits = self._shiny_hits = 0
+            self._in_encounter = False
+            if self._enc_colours:
+                self._history.append(frozenset(self._enc_colours))
+                self._enc_colours = set()
+                self._background = None  # relearn on the next check
+        self._was_armed = self.detector.armed
         if counted:
             self.api._on_auto_count()
+        if self._species != "absent" and now < self._species_until and not self._sighted:
+            self._sighted = True
+            self.api._on_sighting()
         if self._shiny_hits >= 2 and not self._shiny_fired:
             self._shiny_fired = True
             self.api._on_shiny()
+        elif self._bonus_hits >= self.BONUS_CONFIRM and not self._bonus_fired and not self._shiny_fired:
+            self._bonus_fired = True
+            self.api._on_bonus(self._bonus_dex)
         self._status(now, {"state": "watching", "title": self._title, "match": round(score * 100),
                            "armed": self.detector.armed, "leaving": self.detector.waiting_to_leave,
                            "species": self._species if now < self._species_until else "absent",
                            "counted": counted}, force=counted)
 
     def _check_species(self, now: float, frame: bytes, score: float, scene, trigger: Trigger) -> None:
-        in_battle = score >= self.detector.threshold or scene is None or scene >= self.BATTLE_SCENE
+        # Once an encounter has started (counted, not yet left), it's a battle
+        # until the game really leaves it: during a fight your box moves and the
+        # screen keeps changing, which must not pause the checks.
+        in_battle = self._in_encounter or score >= self.detector.threshold or scene is None or scene >= self.BATTLE_SCENE
         if not in_battle:
             self._species, self._shiny_hits = "absent", 0
+            self._bonus_dex = self._bonus_hits = 0
             return
-        background = frozenset(((c >> 10), (c >> 5) & 31, c & 31) for c in trigger.background)
-        verdict = judge(present(colours(frame)), self._looks, background)
+        counts = colours(frame)
+        on_screen = present(counts)
+        if self._in_encounter:
+            self._enc_colours |= on_screen
+        if self._background is None:
+            setup = frozenset(((c >> 10), (c >> 5) & 31, c & 31) for c in trigger.background)
+            self._background = learned_background(list(self._history), setup)
+        background = self._background
+        verdict = judge(on_screen, self._looks, background)
         self._species = verdict.state
         if verdict.state != "absent":
             self._species_until = now + self.SPECIES_HOLD
+            self._species_seen_at = now
         self._shiny_hits = self._shiny_hits + 1 if verdict.state == "shiny" else 0
+        # Any other Pokemon shiny? (the hunted one is handled above)
+        bonus = None
+        if verdict.state != "shiny":
+            bonus = spot_any_shiny(on_screen, self.api._palettes.all_looks(self._looks_sets), background,
+                                   frozenset(self.bonus_skip | {self._looks_dex}), counts)
+        if bonus is not None and bonus.dex == self._bonus_dex:
+            self._bonus_hits += 1
+        else:
+            self._bonus_dex, self._bonus_hits = (bonus.dex, 1) if bonus else (0, 0)
 
 
 def apply_title_bar(window: webview.Window | None, theme: str) -> None:

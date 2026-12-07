@@ -14,6 +14,7 @@ from kiratally.core import (  # noqa: E402
     State,
     Store,
     binding_from_pad_mask,
+    game_from_title,
     chance_by_now,
     generation,
     keyboard_binding,
@@ -43,7 +44,7 @@ class PokedexTests(unittest.TestCase):
         self.assertEqual([generation(d) for d in (1, 151, 152, 386, 387, 493, 494, 649)], [1, 1, 2, 3, 4, 4, 5, 5])
 
     def test_every_pokemon_has_a_sprite_in_every_style(self):
-        for style in ("auto", "gen3", "gen4", "gen5"):
+        for style in ("auto", "gen3", "frlg", "gen4", "gen5"):
             missing = [p.dex for p in self.dex.entries if self.dex.sprite_path(p.dex, style) is None]
             self.assertEqual(missing, [], style)
 
@@ -58,8 +59,25 @@ class PokedexTests(unittest.TestCase):
         self.assertEqual(folder(445, "gen3"), "gen4", "no Gen 3 sprite: its own era instead")
         self.assertEqual(folder(643, "gen4"), "gen5")
 
-    def test_bad_style_is_auto(self):
-        self.assertEqual(State.from_dict({"hunts": [], "sprite_style": "gen9"}).sprite_style, "auto")
+    def test_game_from_emulator_title(self):
+        self.assertEqual(game_from_title("mGBA - POKEMON LEAF (1147 fps) - 0.10.5"), "frlg")
+        self.assertEqual(game_from_title("mGBA - POKEMON FIRE - 0.10.5"), "frlg")
+        self.assertEqual(game_from_title("mGBA - POKEMON EMER (60 fps) - 0.10.5"), "rse")
+        self.assertEqual(game_from_title("DeSmuME - POKEMON PL"), "gen4")
+        self.assertIsNone(game_from_title("[60/60] melonDS 1.1"), "melonDS doesn't say")
+        self.assertIsNone(game_from_title("Claude"))
+
+    def test_frlg_sprites(self):
+        self.assertEqual(self.dex.sprite_path(7, "frlg").parent.name, "frlg")
+        self.assertEqual(self.dex.sprite_path(400, "frlg").parent.name, "gen4", "not in FRLG: its own era instead")
+
+    def test_game_choice_and_old_setting(self):
+        self.assertEqual(State.from_dict({"hunts": [], "game": "frlg"}).game, "frlg")
+        self.assertEqual(State.from_dict({"hunts": [], "game": "gen9"}).game, "all")
+        # 3.0 saved a sprite style instead: it carries over
+        self.assertEqual(State.from_dict({"hunts": [], "sprite_style": "auto"}).game, "all")
+        self.assertEqual(State.from_dict({"hunts": [], "sprite_style": "gen3"}).game, "rse")
+        self.assertEqual(State.from_dict({"hunts": [], "sprite_style": "gen4"}).game, "gen4")
 
 
 class BindingTests(unittest.TestCase):
@@ -162,6 +180,17 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(again.hunt, state.hunt)
         self.assertEqual(again.finds, state.finds)
         self.assertEqual((again.focus, again.width, again.focus_width), (True, 1280, 400))
+
+    def test_sightings_and_bonus_finds_round_trip(self):
+        store = Store(self.dir, legacy=self.dir / "none")
+        state = State(hunts=[Hunt(dex=393, count=50, sightings=7)])
+        state.finds.append(Find(dex=396, count=50, seconds=10, bonus=True, during=393))
+        store.save(state)
+        again = store.load()
+        self.assertEqual(again.hunt.sightings, 7)
+        self.assertTrue(again.finds[0].bonus)
+        self.assertEqual(again.finds[0].during, 393)
+        self.assertFalse(Find.from_dict({"dex": 1, "count": 2, "seconds": 3}).bonus, "older finds aren't bonus")
 
     def test_odds_and_time_are_cleaned(self):
         h = Hunt.from_dict({"dex": 1, "count": 3, "odds": "abc", "seconds": -5})
